@@ -553,9 +553,43 @@ additive feature on top of the UI polish work).
   the Storage/photo-upload bullet under Pending.
 - Verified: `shared/ssd_shared` (54 tests) and Customer App both analyze and
   test clean after the removal.
-- **Not yet done**: on-device confirmation from the user that the Profile
-  section (view, edit, save) actually works end-to-end on the Redmi Note 9
-  Pro Max — pending before this is considered fully closed out.
+- Confirmed by the user on their Redmi Note 9 Pro Max: view, edit and save
+  all work end-to-end.
+
+## What's DONE — post-launch: fixed unreadable unselected filter chips (all 3 apps)
+
+Also on `feature/ui-design-polish`. Found and fixed after the user reported
+unselected filter chips (society/status/milk-type filters, report screens,
+customer list, delivery tracking) showing white text on a near-white
+background — unreadable.
+
+- **Root cause**: `AppTheme.light.chipTheme.labelStyle` was set to a
+  `TextStyle(fontWeight: FontWeight.w500)` with no explicit `color`. Flutter's
+  `Chip`/`ChoiceChip`/`FilterChip` all use `chipTheme.labelStyle` as-is
+  whenever it's non-null, which **skips** Material 3's own built-in
+  selected/unselected label-color logic entirely. With no color of its own,
+  the label fell back to the ambient `DefaultTextStyle`, which is not
+  guaranteed to be a dark, readable color in every context — hence
+  white-on-white for unselected chips everywhere in the app.
+- **Fix**: `shared/ssd_shared/lib/theme/app_theme.dart` — `chipTheme.labelStyle`
+  now sets `color` to a `WidgetStateColor.resolveWith(...)`: navy when
+  unselected, white when selected (matching the navy `selectedColor` fill).
+  Because this lives in the one shared `AppTheme`, the fix applies everywhere
+  at once — no per-screen changes needed. See `docs/DESIGN_SYSTEM.md` §4 for
+  the documented rule this establishes (never give a chip a colorless
+  `labelStyle`).
+- Also checked for the same "colorless-style-hides-behind-ambient-text"
+  pattern elsewhere (buttons, dropdowns, popup menus, `TabBar`,
+  `SegmentedButton`, plain status `Chip`s in the Delivery Boy app) — nothing
+  else was affected; every other hardcoded `Colors.white` usage found was
+  already paired with an intentionally dark (navy) background.
+- Verified: all four packages (`ssd_shared`, Admin Mobile, Admin Web,
+  Customer App, Delivery Boy App) analyze clean after the change.
+- **New standing rule** (added to `CLAUDE.md`): every piece of work — not
+  just phase completions — must be reflected in `docs/PROJECT_STATUS.md` (and
+  `docs/DESIGN_SYSTEM.md` when it's a UI/theme change) in the same or next
+  commit, without waiting to be asked. This entry is itself the first
+  application of that rule.
 
 ## What's PENDING
 

@@ -76,7 +76,15 @@ per-screen** unless there's a specific reason:
   corners and semi-bold labels. `FilledButton.tonal` (secondaryContainer,
   i.e. gold-tinted) is for a lower-emphasis "still primary-ish" action.
 - **Chips** (`Chip`/`FilterChip`/`ChoiceChip`) — stadium (fully rounded)
-  shape, navy-tinted background, filled/selected state in solid navy.
+  shape, navy-tinted background, filled/selected state in solid navy. Label
+  color is a `WidgetStateColor`: navy when unselected, white when selected
+  against the navy fill. **Don't set `labelStyle` with no explicit color** on
+  a chip (globally or per-instance) — Flutter then falls back to the ambient
+  `DefaultTextStyle` instead of this theme's selected/unselected colors,
+  which can render as invisible white-on-white depending on where the chip
+  sits. This was a real bug (fixed post-launch): every unselected filter
+  chip across all three apps was unreadable until `AppTheme.light.chipTheme`
+  got this explicit `WidgetStateColor`.
 - **Text fields** — filled (`surfaceCream`), 12px rounded border, 2px navy
   border when focused.
 - **Divider** — subtle, 24px of vertical space around it by default.

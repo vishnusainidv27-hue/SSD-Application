@@ -85,8 +85,20 @@ class AppTheme {
     chipTheme: ChipThemeData(
       backgroundColor: brandNavy.withValues(alpha: 0.06),
       selectedColor: brandNavy,
-      labelStyle: const TextStyle(fontWeight: FontWeight.w500),
-      secondaryLabelStyle: const TextStyle(color: Colors.white),
+      // Chip/ChoiceChip/FilterChip all fall back to this ChipThemeData's
+      // labelStyle whenever they (and the leaf widget itself) don't set one
+      // per-instance — which is every filter chip in this app. Giving it a
+      // plain color-less TextStyle here made Flutter fall through to the
+      // ambient DefaultTextStyle instead of Material 3's own selected/
+      // unselected label colors, which is invisible (white-on-white) in
+      // some screens. A WidgetStateColor makes the label explicitly navy
+      // when unselected and white on the navy [selectedColor] background.
+      labelStyle: TextStyle(
+        fontWeight: FontWeight.w500,
+        color: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Colors.white : brandNavy,
+        ),
+      ),
       side: BorderSide(color: _colorScheme.outlineVariant),
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
