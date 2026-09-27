@@ -58,9 +58,10 @@ class _PriceListScreenState extends State<PriceListScreen> {
       ),
     );
     if (saved == true && mounted) {
+      final suffix = grade == PriceModel.defaultGrade ? '' : ' ($grade)';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('${_milkLabel(type)} ($grade) rate updated.')));
+        ..showSnackBar(SnackBar(content: Text('${_milkLabel(type)}$suffix rate updated.')));
     }
   }
 
