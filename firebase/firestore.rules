@@ -47,7 +47,20 @@ service cloud.firestore {
           (request.auth.uid == customerId || isAdmin() ||
               (role() == 'deliveryBoy' &&
                   resource.data.assignedDeliveryBoyId == request.auth.uid));
-      allow write: if isSignedIn() && isAdmin();
+      // A customer may edit their own profile (name, alternate number,
+      // address, map pin, photo — Requirements §5.6), but can never touch
+      // `mobile` (their login id), `active`, `assignedDeliveryBoyId` or
+      // `milkTypes` (subscription changes only ever go through the Phase 5
+      // request/approval flow) — enforced here, not just hidden in the UI.
+      allow update: if isSignedIn() && isActiveUser() &&
+          (isAdmin() ||
+              (request.auth.uid == customerId &&
+                  request.resource.data.mobile == resource.data.mobile &&
+                  request.resource.data.active == resource.data.active &&
+                  request.resource.data.assignedDeliveryBoyId ==
+                      resource.data.assignedDeliveryBoyId &&
+                  request.resource.data.milkTypes == resource.data.milkTypes));
+      allow create, delete: if isSignedIn() && isAdmin();
     }
 
     match /subscriptions/{docId} {
