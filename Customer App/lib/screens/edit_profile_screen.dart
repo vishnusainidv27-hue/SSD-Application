@@ -1,9 +1,5 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 /// Customer edits their own profile (Requirements §5.6). Mobile number and
@@ -25,13 +21,6 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  // A base64 JPEG comfortably stays a few tens of KB at this size/quality —
-  // Firestore's 1 MiB document limit isn't a concern (see CustomerModel's
-  // profilePhotoBase64 doc comment for why this lives in Firestore at all
-  // rather than Cloud Storage).
-  static const int _photoMaxDimension = 480;
-  static const int _photoQuality = 70;
-
   final _formKey = GlobalKey<FormState>();
   late final _nameController = TextEditingController(text: widget.customer.name);
   late final _altMobileController =
@@ -43,9 +32,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final _landmarkController = TextEditingController(text: widget.customer.landmark);
   late final _addressController = TextEditingController(text: widget.customer.finalAddress);
 
-  /// `null` = keep the existing photo unchanged; empty string = remove it.
-  String? _newPhotoBase64;
-  bool _photoRemoved = false;
   bool _saving = false;
   String? _error;
 
@@ -64,65 +50,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       c.dispose();
     }
     super.dispose();
-  }
-
-  String? get _effectivePhoto =>
-      _photoRemoved ? null : (_newPhotoBase64 ?? widget.customer.profilePhotoBase64);
-
-  Future<void> _pickPhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.of(context).pop(ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.of(context).pop(ImageSource.camera),
-            ),
-            if (_effectivePhoto != null)
-              ListTile(
-                leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-                title: Text('Remove photo',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                onTap: () {
-                  setState(() {
-                    _photoRemoved = true;
-                    _newPhotoBase64 = null;
-                  });
-                  Navigator.of(context).pop();
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-    if (source == null) return;
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: _photoMaxDimension.toDouble(),
-        maxHeight: _photoMaxDimension.toDouble(),
-        imageQuality: _photoQuality,
-      );
-      if (picked == null) return;
-      final bytes = await File(picked.path).readAsBytes();
-      if (!mounted) return;
-      setState(() {
-        _newPhotoBase64 = base64Encode(bytes);
-        _photoRemoved = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Could not use that photo. Try another.')));
-    }
   }
 
   String _computeFinalAddress() => CustomerModel.buildFinalAddress(
@@ -151,7 +78,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       flatNumber: _flatController.text.trim(),
       landmark: _landmarkController.text.trim(),
       finalAddress: _addressController.text.trim(),
-      profilePhotoBase64: _effectivePhoto,
     );
     try {
       await widget.firestoreService.updateOwnProfile(updated);
@@ -169,7 +95,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final previewCustomer = widget.customer.copyWith(profilePhotoBase64: _effectivePhoto);
     return Scaffold(
       appBar: AppBar(title: const Text('Edit profile')),
       body: SafeArea(
@@ -183,28 +108,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: GestureDetector(
-                        onTap: _saving ? null : _pickPhoto,
-                        child: Stack(
-                          children: [
-                            CustomerAvatar(customer: previewCustomer, radius: 48),
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.brandGold,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    Center(child: CustomerAvatar(customer: widget.customer, radius: 48)),
                     const SizedBox(height: AppSpacing.lg),
                     TextFormField(
                       controller: _nameController,

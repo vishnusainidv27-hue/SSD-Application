@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 void main() {
-  CustomerModel customer({String? photo}) => CustomerModel(
+  CustomerModel customer() => CustomerModel(
         id: 'c1',
         name: 'Asha Rao',
         mobile: '9876543210',
@@ -15,7 +15,6 @@ void main() {
         landmark: 'Near park',
         finalAddress: 'Flat 201, Floor 2, Block A, Green Valley, Near park',
         milkTypes: [MilkType.cow],
-        profilePhotoBase64: photo,
       );
 
   group('CustomerModel.copyWith', () {
@@ -28,24 +27,15 @@ void main() {
       expect(updated.mobile, original.mobile); // never changeable
       expect(updated.milkTypes, original.milkTypes);
     });
-
-    test('a null profilePhotoBase64 must be passed explicitly to clear it', () {
-      final withPhoto = customer(photo: 'abc123');
-      final untouched = withPhoto.copyWith(name: 'New name');
-      expect(untouched.profilePhotoBase64, 'abc123');
-
-      final cleared = withPhoto.copyWith(profilePhotoBase64: null);
-      expect(cleared.profilePhotoBase64, isNull);
-    });
   });
 
   group('FirestoreService.updateOwnProfile', () {
-    test('persists editable fields and round-trips the photo', () async {
+    test('persists editable fields without touching locked ones', () async {
       final db = FakeFirebaseFirestore();
       final service = FirestoreService(firestore: db);
       await db.collection('customers').doc('c1').set(customer().toMap());
 
-      final updated = customer(photo: 'base64photo').copyWith(
+      final updated = customer().copyWith(
         name: 'Asha K. Rao',
         alternateMobile: '9999999999',
         societyName: 'Lake View',
@@ -56,7 +46,6 @@ void main() {
       expect(saved!.name, 'Asha K. Rao');
       expect(saved.alternateMobile, '9999999999');
       expect(saved.societyName, 'Lake View');
-      expect(saved.profilePhotoBase64, 'base64photo');
       expect(saved.mobile, '9876543210'); // unchanged
     });
   });

@@ -117,7 +117,7 @@ class FirestoreService {
   }
 
   /// A customer edits their own profile (Requirements §5.6): name, alternate
-  /// number, address fields, map pin, and photo — never `mobile` (the login
+  /// number, address fields and map pin — never `mobile` (the login
   /// id), `active`, `assignedDeliveryBoyId` or `milkTypes` (subscription
   /// changes go through the Phase 5 request/approval flow, not a raw profile
   /// edit). This is a plain single-document update — unlike Admin's
