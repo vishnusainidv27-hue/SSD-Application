@@ -250,6 +250,32 @@ This is one of the most important business rules and is treated as a first-class
 
 *Example: a customer's September bill with a price change on 15-Aug does not affect September at all — within one bill period, each day is simply priced at whatever was effective that day, so a mid-month change automatically produces a mixed-rate bill for that month.*
 
+### 4.5.1 Milk Grades — multiple independently-priced rates per milk type (Admin-only)
+
+A milk type is not limited to a single rate. Admin can define any number of named
+**grades** per milk type (e.g. Cow — "Standard" and Cow — "Premium"), each with its
+own completely independent date-effective price history, using the same rules as
+§4.5 above (append-only, closed the day before a new rate starts, never rewrites
+history). Changing one grade's rate never touches another grade's — including
+other grades of the *same* milk type.
+
+- Grades are created from the Prices screen: Admin gives the new grade a name and
+  its first rate/effective date. There is no separate "manage grades" screen —
+  a grade exists exactly when it has at least one price record.
+- When onboarding or editing a customer (§4.2.4), Admin assigns each subscribed
+  milk type to one of its existing grades. If a milk type has only ever had one
+  grade, the grade picker doesn't appear at all — this keeps the common case
+  (one rate per milk type, the default "Standard" grade) exactly as simple as
+  before grades existed.
+- **This is strictly an Admin-side pricing concept.** The customer's own app,
+  and every customer-facing screen anywhere in the system, only ever shows the
+  milk type ("Cow"/"Buffalo") — never the grade. Grade only appears on
+  Admin-only screens (Prices, Add/Edit Customer, price-change notifications
+  when more than one grade is in play).
+- A delivery is always priced using its own customer's own subscribed grade for
+  that milk type, looked up on the delivery's date — the effective-dating rule
+  in §4.5 point 3 applies per grade exactly as it does per milk type.
+
 ## 4.6 Billing & Invoicing
 
 - Auto-generate a bill per customer for a selected period (typically monthly, but any custom date range supported)

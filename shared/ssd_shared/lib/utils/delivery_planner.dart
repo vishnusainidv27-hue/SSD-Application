@@ -11,11 +11,17 @@ import '../models/subscription_model.dart';
 class PlannedDelivery {
   const PlannedDelivery({
     required this.milkType,
+    required this.grade,
     required this.quantityLitres,
     required this.skipped,
   });
 
   final MilkType milkType;
+
+  /// The subscription's price grade (see [PriceModel.grade]) — carried
+  /// through so [DeliveryPlanningService] prices this delivery at the right
+  /// rate. Admin-only concept; never shown in customer-facing UI.
+  final String grade;
 
   /// The quantity that would be delivered if not skipped (already reflects
   /// any quantity-change exception for the day).
@@ -95,12 +101,14 @@ PlannedDelivery _plan(SubscriptionModel sub,
   if (skip != null) {
     return PlannedDelivery(
       milkType: sub.milkType,
+      grade: sub.grade,
       quantityLitres: sub.quantityLitres,
       skipped: true,
     );
   }
   return PlannedDelivery(
     milkType: sub.milkType,
+    grade: sub.grade,
     quantityLitres: quantityChange?.requestedQty ?? sub.quantityLitres,
     skipped: false,
   );

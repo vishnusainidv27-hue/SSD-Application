@@ -17,11 +17,13 @@ class AddEditCustomerScreen extends StatefulWidget {
     super.key,
     required this.authService,
     required this.firestoreService,
+    required this.pricingService,
     this.customer,
   });
 
   final AuthService authService;
   final FirestoreService firestoreService;
+  final PricingService pricingService;
   final CustomerModel? customer;
 
   @override
@@ -34,6 +36,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   static const double _customQuantity = -1; // dropdown sentinel
   static const String _passwordChars =
       'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes (i, l, o, 0, 1)
+
+  late final Stream<List<PriceModel>> _prices = widget.pricingService.watchPrices();
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -56,6 +60,11 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   };
   final Map<MilkType, TextEditingController> _customQuantityControllers = {
     for (final t in MilkType.values) t: TextEditingController(),
+  };
+  // Which price grade (Admin-only concept — never shown to the customer;
+  // see PriceModel.grade) this customer is billed at, per milk type.
+  final Map<MilkType, String> _gradeChoice = {
+    for (final t in MilkType.values) t: PriceModel.defaultGrade,
   };
 
   /// Existing subscriptions when editing, so frequency/start date are kept.
@@ -128,6 +137,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         for (final sub in subs) {
           _existingSubscriptions[sub.milkType] = sub;
           _subscribed[sub.milkType] = true;
+          _gradeChoice[sub.milkType] = sub.grade;
           if (_quantityPresets.contains(sub.quantityLitres)) {
             _quantityChoice[sub.milkType] = sub.quantityLitres;
           } else {
@@ -199,6 +209,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
             id: '${customerId}_${type.name}',
             customerId: customerId,
             milkType: type,
+            grade: _gradeChoice[type]!,
             quantityLitres: _quantityFor(type)!,
             frequency: _existingSubscriptions[type]?.frequency ?? 'daily',
             startDate: _existingSubscriptions[type]?.startDate ??
@@ -347,8 +358,21 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
 
   Widget _gap() => const SizedBox(height: 16);
 
-  Widget _milkSection(MilkType type) {
+  /// Grades currently defined for [type] (see [PriceModel.grade]), Standard
+  /// first. Always has at least one entry so the dropdown never has nothing
+  /// to show, even before Admin has set up any price for this type yet.
+  List<String> _gradesFor(MilkType type, List<PriceModel> prices) {
+    final grades = PricingService.gradesFromPriceList(type, prices);
+    return grades.isEmpty ? [PriceModel.defaultGrade] : grades;
+  }
+
+  Widget _milkSection(MilkType type, List<String> grades) {
     final enabled = !_loading && !_loadingExisting;
+    // The dropdown's value must be one of `grades`; if the previously chosen
+    // one somehow isn't (e.g. still loading), fall back to the first so it
+    // never crashes with a missing DropdownMenuItem.
+    final gradeValue =
+        grades.contains(_gradeChoice[type]) ? _gradeChoice[type] : grades.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -362,6 +386,23 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
               : null,
         ),
         if (_subscribed[type]!) ...[
+          if (grades.length > 1) ...[
+            DropdownButtonFormField<String>(
+              initialValue: gradeValue,
+              decoration: const InputDecoration(
+                labelText: 'Milk grade',
+                helperText: 'Admin-only — the customer never sees this.',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final g in grades) DropdownMenuItem(value: g, child: Text(g)),
+              ],
+              onChanged: enabled
+                  ? (v) => setState(() => _gradeChoice[type] = v ?? grades.first)
+                  : null,
+            ),
+            const SizedBox(height: 12),
+          ],
           DropdownButtonFormField<double>(
             initialValue: _quantityChoice[type],
             decoration: const InputDecoration(
@@ -645,7 +686,19 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       },
                     ),
                     _sectionTitle('Milk subscription'),
-                    for (final type in MilkType.values) _milkSection(type),
+                    StreamBuilder<List<PriceModel>>(
+                      stream: _prices,
+                      builder: (context, snapshot) {
+                        final prices = snapshot.data ?? const <PriceModel>[];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final type in MilkType.values)
+                              _milkSection(type, _gradesFor(type, prices)),
+                          ],
+                        );
+                      },
+                    ),
                     if (_loadingExisting)
                       const Padding(
                         padding: EdgeInsets.only(top: 8),

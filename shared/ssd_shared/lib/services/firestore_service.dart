@@ -67,6 +67,22 @@ class FirestoreService {
     return [for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc)];
   }
 
+  /// Ids of customers with an active subscription for [milkType] at [grade]
+  /// (Admin-only pricing concept — see [PriceModel.grade]). Used to target a
+  /// price-change notification precisely, since two customers on the same
+  /// milk type can now be on different grades paying different rates.
+  Future<List<String>> customerIdsForGrade(MilkType milkType, String grade) async {
+    final snap = await _db
+        .collection(_subscriptions)
+        .where('milkType', isEqualTo: milkType.name)
+        .where('grade', isEqualTo: grade)
+        .where('active', isEqualTo: true)
+        .get();
+    return [
+      for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc).customerId,
+    ];
+  }
+
   /// Live version of [getSubscriptions], for the Customer App's own dashboard
   /// (so a plan change Admin makes shows up without a manual refresh).
   Stream<List<SubscriptionModel>> watchSubscriptions(String customerId) {

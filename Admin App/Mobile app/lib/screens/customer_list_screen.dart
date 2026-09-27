@@ -55,6 +55,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         builder: (_) => AddEditCustomerScreen(
           authService: widget.authService,
           firestoreService: widget.firestoreService,
+          pricingService: widget.pricingService,
           customer: customer,
         ),
       ),

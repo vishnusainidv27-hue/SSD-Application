@@ -77,6 +77,72 @@ void main() {
         isNull);
   });
 
+  group('multi-grade pricing', () {
+    test('an unset grade defaults to Standard', () async {
+      await setRate(MilkType.cow, 62, DateTime(2026, 7, 1));
+      final prices = await service.pricesFor(MilkType.cow);
+      expect(prices.single.grade, PriceModel.defaultGrade);
+      expect(
+          await service.rateEffectiveOn(MilkType.cow, DateTime(2026, 7, 1),
+              grade: PriceModel.defaultGrade),
+          62);
+    });
+
+    test('grades of the same milk type are priced independently', () async {
+      await service.setNewRate(
+          milkType: MilkType.cow,
+          grade: 'Premium',
+          ratePerLitre: 80,
+          effectiveFrom: DateTime(2026, 7, 1),
+          changedBy: 'u1');
+      await setRate(MilkType.cow, 62, DateTime(2026, 7, 1)); // Standard grade
+
+      expect(
+          await service.rateEffectiveOn(MilkType.cow, DateTime(2026, 7, 15),
+              grade: 'Premium'),
+          80);
+      expect(
+          await service.rateEffectiveOn(MilkType.cow, DateTime(2026, 7, 15)),
+          62);
+
+      // Changing Premium's rate never touches Standard's history.
+      await service.setNewRate(
+          milkType: MilkType.cow,
+          grade: 'Premium',
+          ratePerLitre: 85,
+          effectiveFrom: DateTime(2026, 8, 1),
+          changedBy: 'u1');
+      expect(
+          await service.rateEffectiveOn(MilkType.cow, DateTime(2026, 8, 15),
+              grade: 'Premium'),
+          85);
+      expect(
+          await service.rateEffectiveOn(MilkType.cow, DateTime(2026, 8, 15)),
+          62);
+    });
+
+    test('gradesFor lists Standard first, then the rest alphabetically',
+        () async {
+      await service.setNewRate(
+          milkType: MilkType.cow,
+          grade: 'Economy',
+          ratePerLitre: 55,
+          effectiveFrom: DateTime(2026, 7, 1),
+          changedBy: 'u1');
+      await service.setNewRate(
+          milkType: MilkType.cow,
+          grade: 'Premium',
+          ratePerLitre: 80,
+          effectiveFrom: DateTime(2026, 7, 1),
+          changedBy: 'u1');
+      await setRate(MilkType.cow, 62, DateTime(2026, 7, 1));
+
+      expect(await service.gradesFor(MilkType.cow),
+          [PriceModel.defaultGrade, 'Economy', 'Premium']);
+      expect(await service.gradesFor(MilkType.buffalo), isEmpty);
+    });
+  });
+
   test('rejects a start date that would rewrite history', () async {
     await setRate(MilkType.cow, 65, DateTime(2026, 8, 15));
     await expectLater(setRate(MilkType.cow, 60, DateTime(2026, 8, 15)),

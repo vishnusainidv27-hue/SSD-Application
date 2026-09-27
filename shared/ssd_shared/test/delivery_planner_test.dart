@@ -7,11 +7,13 @@ void main() {
     double qty = 1.0,
     DateTime? start,
     bool active = true,
+    String grade = PriceModel.defaultGrade,
   }) =>
       SubscriptionModel(
         id: 'c1_${type.name}',
         customerId: 'c1',
         milkType: type,
+        grade: grade,
         quantityLitres: qty,
         frequency: 'daily',
         startDate: start ?? DateTime(2026, 1, 1),
@@ -98,6 +100,28 @@ void main() {
     expect(
         result.firstWhere((d) => d.milkType == MilkType.buffalo).quantityLitres,
         1);
+  });
+
+  test('the subscription\'s grade is carried through to the plan', () {
+    final result = plannedDeliveriesForDate(
+      subscriptions: [sub(MilkType.cow, grade: 'Premium')],
+      exceptions: const [],
+      date: today,
+    );
+    expect(result.single.grade, 'Premium');
+  });
+
+  test('a skip still carries the subscription\'s grade through', () {
+    final result = plannedDeliveriesForDate(
+      subscriptions: [sub(MilkType.cow, grade: 'Premium')],
+      exceptions: [
+        DeliveryExceptionModel(
+            customerId: 'c1', date: today, type: ExceptionType.skip),
+      ],
+      date: today,
+    );
+    expect(result.single.skipped, isTrue);
+    expect(result.single.grade, 'Premium');
   });
 
   test('an inactive subscription is not delivered', () {

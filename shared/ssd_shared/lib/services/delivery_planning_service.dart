@@ -55,14 +55,16 @@ class DeliveryPlanningService {
         final exists = await _db.collection(_deliveries).doc(id).get();
         if (exists.exists) continue; // already generated or already marked
 
-        final prices = priceCache[item.milkType.name] ??=
-            await pricingService.pricesFor(item.milkType);
+        final cacheKey = '${item.milkType.name}|${item.grade}';
+        final prices = priceCache[cacheKey] ??=
+            await pricingService.pricesFor(item.milkType, grade: item.grade);
         final rate = PricingService.rateFor(prices, day)?.ratePerLitre ?? 0;
 
         toCreate.add(DeliveryModel(
           customerId: customer.id,
           date: day,
           milkType: item.milkType,
+          grade: item.grade,
           quantityLitres: item.skipped ? 0 : item.quantityLitres,
           rateApplied: rate,
           status: item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending,

@@ -45,22 +45,57 @@ class PricingService {
     });
   }
 
-  /// All price records for one milk type, oldest first. Filtered by milk type
-  /// only and sorted here, so no composite Firestore index is needed.
-  Future<List<PriceModel>> pricesFor(MilkType milkType) async {
+  /// All price records for one milk type + [grade], oldest first (see
+  /// [PriceModel.grade] — grades price completely independently of each
+  /// other, the same way milk types always have). Filtered by equality only,
+  /// so no composite Firestore index is needed.
+  Future<List<PriceModel>> pricesFor(MilkType milkType,
+      {String grade = PriceModel.defaultGrade}) async {
     final snap = await _db
         .collection(_priceList)
         .where('milkType', isEqualTo: milkType.name)
+        .where('grade', isEqualTo: grade)
         .get();
     final prices = [for (final doc in snap.docs) PriceModel.fromFirestore(doc)];
     prices.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
     return prices;
   }
 
-  /// The rate per litre that was in effect for [milkType] on [date], or null
-  /// if no price had started by then.
-  Future<double?> rateEffectiveOn(MilkType milkType, DateTime date) async {
-    return rateFor(await pricesFor(milkType), date)?.ratePerLitre;
+  /// Every grade currently defined for [milkType] (from existing price
+  /// records), [PriceModel.defaultGrade] first if present, then
+  /// alphabetically. Used to populate grade pickers in the UI — Admin sets
+  /// up a grade by giving it its first rate on the Prices screen, then
+  /// assigns it to customers from this list.
+  Future<List<String>> gradesFor(MilkType milkType) async {
+    final snap = await _db
+        .collection(_priceList)
+        .where('milkType', isEqualTo: milkType.name)
+        .get();
+    return gradesFromPriceList(
+        milkType, [for (final doc in snap.docs) PriceModel.fromFirestore(doc)]);
+  }
+
+  /// Pure version of [gradesFor] over an already-fetched price list (e.g. one
+  /// screens already hold via [watchPrices]), so callers with a live stream
+  /// don't need a second Firestore round-trip just to list grades.
+  static List<String> gradesFromPriceList(MilkType milkType, List<PriceModel> prices) {
+    final grades = {
+      for (final p in prices)
+        if (p.milkType == milkType) p.grade,
+    }.toList()
+      ..sort((a, b) {
+        if (a == PriceModel.defaultGrade) return -1;
+        if (b == PriceModel.defaultGrade) return 1;
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    return grades;
+  }
+
+  /// The rate per litre that was in effect for [milkType] + [grade] on
+  /// [date], or null if no price had started by then.
+  Future<double?> rateEffectiveOn(MilkType milkType, DateTime date,
+      {String grade = PriceModel.defaultGrade}) async {
+    return rateFor(await pricesFor(milkType, grade: grade), date)?.ratePerLitre;
   }
 
   /// Pure lookup over an already-fetched price list: the record covering
@@ -73,15 +108,19 @@ class PricingService {
     return null;
   }
 
-  /// Adds a new rate for [milkType] starting [effectiveFrom], and closes the
-  /// milk type's currently open record with an `effectiveTo` of the day before
-  /// (Requirements §4.5). Existing records are never otherwise edited.
+  /// Adds a new rate for [milkType] + [grade] starting [effectiveFrom], and
+  /// closes that (milk type, grade) pair's currently open record with an
+  /// `effectiveTo` of the day before (Requirements §4.5). Every other grade's
+  /// history — including other grades of the same milk type — is untouched.
+  /// Existing records are never otherwise edited. Passing a [grade] with no
+  /// existing records defines a brand-new grade.
   ///
-  /// [effectiveFrom] must be later than the latest record's start (otherwise
-  /// it would rewrite history). Throws [PricingException] if not, or if
-  /// [ratePerLitre] isn't positive.
+  /// [effectiveFrom] must be later than this grade's latest record's start
+  /// (otherwise it would rewrite history). Throws [PricingException] if not,
+  /// or if [ratePerLitre] isn't positive.
   Future<void> setNewRate({
     required MilkType milkType,
+    String grade = PriceModel.defaultGrade,
     required double ratePerLitre,
     required DateTime effectiveFrom,
     required String changedBy,
@@ -91,7 +130,7 @@ class PricingService {
       throw PricingException('Enter a rate above 0.');
     }
     final from = PriceModel.dateOnly(effectiveFrom);
-    final existing = await pricesFor(milkType);
+    final existing = await pricesFor(milkType, grade: grade);
     final open = existing.where((p) => p.effectiveTo == null).toList();
     final latest = existing.isEmpty ? null : existing.last;
     if (latest != null && !from.isAfter(latest.effectiveFrom)) {
@@ -108,10 +147,11 @@ class PricingService {
         'effectiveTo': PriceModel.dayToTimestamp(dayBefore),
       });
     }
-    batch.set(_db.collection(_priceList).doc(_idFor(milkType, from)), {
+    batch.set(_db.collection(_priceList).doc(_idFor(milkType, grade, from)), {
       ...PriceModel(
         id: '',
         milkType: milkType,
+        grade: grade,
         ratePerLitre: ratePerLitre,
         effectiveFrom: from,
         changedBy: changedBy,
@@ -201,12 +241,19 @@ class PricingService {
       '${d.month.toString().padLeft(2, '0')}'
       '${d.day.toString().padLeft(2, '0')}';
 
-  /// Deterministic id so the same milk type + start date can never be
+  /// Deterministic id so the same milk type + grade + start date can never be
   /// duplicated.
-  static String _idFor(MilkType type, DateTime from) =>
-      '${type.name}_${from.year}'
+  static String _idFor(MilkType type, String grade, DateTime from) =>
+      '${type.name}_${_slug(grade)}_${from.year}'
       '${from.month.toString().padLeft(2, '0')}'
       '${from.day.toString().padLeft(2, '0')}';
+
+  /// A Firestore-doc-id-safe version of a grade name.
+  static String _slug(String grade) => grade
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
 
   static String _format(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}-${_months[d.month - 1]}-${d.year}';

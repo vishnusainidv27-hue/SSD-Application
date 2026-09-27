@@ -591,6 +591,64 @@ background — unreadable.
   commit, without waiting to be asked. This entry is itself the first
   application of that rule.
 
+## What's DONE — post-launch: multi-grade milk pricing (Admin-only)
+
+Also on `feature/ui-design-polish`. Requested so Admin isn't limited to one
+rate per milk type — e.g. Cow milk can now have a "Standard" rate and a
+"Premium" rate, priced and changed completely independently, while every
+existing effective-dating guarantee from Requirements §4.5 (append-only,
+closes the day before, past deliveries never repriced) keeps applying
+per-grade exactly as it did per milk type. See Requirements §4.5.1 for the
+full spec this implements.
+
+- **Data model**: `PriceModel`, `SubscriptionModel` and `DeliveryModel` all
+  gained a `grade` field (plain string), defaulting to a new
+  `PriceModel.defaultGrade` ("Standard") wherever it's omitted — so every
+  price record and subscription written before this feature existed is
+  automatically treated as "Standard" with zero migration needed, and the
+  common case (one rate per milk type) needs no extra taps anywhere.
+  `DeliveryModel.grade` is stamped for audit/traceability only — it doesn't
+  affect billing math, which already worked entirely off the `rateApplied`
+  captured at generation time.
+- **Pricing engine** (`PricingService`): `pricesFor`, `rateEffectiveOn` and
+  `setNewRate` all now take an optional `grade` (default `Standard`) and
+  scope their effective-dating/history-rewrite checks to that one
+  (milk type, grade) pair only — changing one grade's rate never touches
+  another's, including a different grade of the *same* milk type. Added
+  `gradesFor`/`gradesFromPriceList` to list the grades currently defined for
+  a milk type (Standard first, then alphabetical) for UI pickers.
+- **Delivery generation** (`DeliveryPlanningService`, `plannedDeliveriesForDate`):
+  `PlannedDelivery` now carries the subscription's `grade` through, and the
+  per-day price lookup/cache is keyed by (milk type, grade) instead of milk
+  type alone — so each customer's delivery is priced at *their own*
+  subscribed grade's rate, effective on that exact date.
+- **Admin UI**:
+  - **Prices screen** (`price_list_screen.dart`): now shows one card per
+    (milk type, grade) instead of one per milk type, an "Add a grade" action
+    to define a new one (name + first rate + effective date), and the price
+    history table gained a Grade column. Price-change notifications
+    (Requirements §4.10) are now targeted precisely — only customers actually
+    subscribed to *that* milk type + grade are notified (added
+    `FirestoreService.customerIdsForGrade`), so a Premium-grade rate change
+    no longer misleadingly notifies Standard-grade customers or vice versa.
+  - **Add/Edit Customer screen**: a "Milk grade" dropdown appears per
+    subscribed milk type, but **only when that milk type has more than one
+    grade defined** — so a farm that never creates a second grade sees no UI
+    change at all.
+- **Admin-only, by design**: grade never appears anywhere in the Customer App
+  or Delivery Boy App, or in any customer-facing text (notifications, bills,
+  delivery history) — those all continue to show only "Cow"/"Buffalo", per
+  the explicit requirement that this is purely an Admin pricing concept.
+  Verified by grepping both apps for any `SubscriptionModel`/grade usage.
+- Verified: all 5 packages (`ssd_shared` — 60 tests, up from 54 — Admin
+  Mobile, Admin Web, Customer App, Delivery Boy App) analyze clean; new tests
+  cover independent per-grade pricing, `gradesFor` ordering, grade
+  propagation through the planner, and a delivery being priced at its own
+  subscription's grade rather than the milk type's default.
+- **Not yet done**: on-device confirmation from the user that creating a
+  grade, assigning it to a customer, and seeing the right rate flow through
+  to that customer's deliveries/bill all work end-to-end.
+
 ## What's PENDING
 
 **All 8 phases of the original Development Plan are done.** What's left falls

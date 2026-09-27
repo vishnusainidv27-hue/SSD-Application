@@ -16,6 +16,13 @@ class DeliveryModel {
   final String customerId;
   final DateTime date;
   final MilkType milkType;
+
+  /// The price grade [rateApplied] was looked up at (Admin-only concept —
+  /// never shown to the customer). Stamped here purely for audit/traceability
+  /// so Admin can confirm which grade's rate a given day was billed at; not
+  /// part of this document's id (a customer has exactly one grade per milk
+  /// type at any time, so it can't collide).
+  final String grade;
   final double quantityLitres;
   final double rateApplied;
   final DeliveryStatus status;
@@ -30,6 +37,7 @@ class DeliveryModel {
     required this.customerId,
     required DateTime date,
     required this.milkType,
+    this.grade = PriceModel.defaultGrade,
     required this.quantityLitres,
     required this.rateApplied,
     required this.status,
@@ -61,6 +69,7 @@ class DeliveryModel {
         (t) => t.name == data['milkType'],
         orElse: () => MilkType.cow,
       ),
+      grade: data['grade'] as String? ?? PriceModel.defaultGrade,
       quantityLitres: (data['quantityLitres'] as num?)?.toDouble() ?? 0,
       rateApplied: (data['rateApplied'] as num?)?.toDouble() ?? 0,
       status: DeliveryStatus.values.firstWhere(
@@ -81,6 +90,7 @@ class DeliveryModel {
         'customerId': customerId,
         'date': PriceModel.dayToTimestamp(date),
         'milkType': milkType.name,
+        'grade': grade,
         'quantityLitres': quantityLitres,
         'rateApplied': rateApplied,
         'status': status.name,

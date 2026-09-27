@@ -3,15 +3,28 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'subscription_model.dart';
 
 /// Represents a date-effective price record (Firestore collection: `priceList`).
-/// Built in Phase 3 – Pricing Engine. See Requirements §4.5.
+/// Built in Phase 3 – Pricing Engine; extended post-launch to support
+/// multiple independently-priced [grade]s per milk type (e.g. Admin might
+/// sell two qualities of cow milk at different rates) — see Requirements
+/// §4.5 and PROJECT_STATUS.md's "multi-grade pricing" entry.
 ///
 /// Records are append-only: a price change adds a new record and closes the
-/// previous one by setting its [effectiveTo] to the day before the new one
-/// starts. Dates are calendar dates (no time of day) and are stored as UTC
-/// midnight so they read back identically in any timezone.
+/// previous one for the same [milkType] + [grade] by setting its
+/// [effectiveTo] to the day before the new one starts — every other
+/// (milkType, grade) combination's history is untouched. Dates are calendar
+/// dates (no time of day) and are stored as UTC midnight so they read back
+/// identically in any timezone.
 class PriceModel {
+  /// The grade every price record and subscription had before grades
+  /// existed, and what a customer gets if Admin never sets up more than one
+  /// grade for a milk type. Never shown to customers — see
+  /// [CustomerModel]/[SubscriptionModel] doc comments — this is purely an
+  /// Admin-side pricing concept.
+  static const String defaultGrade = 'Standard';
+
   final String id;
   final MilkType milkType;
+  final String grade;
   final double ratePerLitre;
   final DateTime effectiveFrom;
   final DateTime? effectiveTo; // null = still current
@@ -22,6 +35,7 @@ class PriceModel {
   PriceModel({
     required this.id,
     required this.milkType,
+    this.grade = defaultGrade,
     required this.ratePerLitre,
     required DateTime effectiveFrom,
     DateTime? effectiveTo,
@@ -61,6 +75,7 @@ class PriceModel {
         (t) => t.name == data['milkType'],
         orElse: () => MilkType.cow,
       ),
+      grade: data['grade'] as String? ?? defaultGrade,
       ratePerLitre: (data['ratePerLitre'] as num?)?.toDouble() ?? 0,
       effectiveFrom: from == null ? DateTime.now() : dayFromTimestamp(from),
       effectiveTo: to == null ? null : dayFromTimestamp(to),
@@ -74,6 +89,7 @@ class PriceModel {
   /// [PricingService.setNewRate] (server timestamp), not here.
   Map<String, dynamic> toMap() => {
         'milkType': milkType.name,
+        'grade': grade,
         'ratePerLitre': ratePerLitre,
         'effectiveFrom': dayToTimestamp(effectiveFrom),
         'effectiveTo': effectiveTo == null ? null : dayToTimestamp(effectiveTo!),
