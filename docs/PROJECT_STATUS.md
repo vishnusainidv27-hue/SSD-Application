@@ -520,6 +520,43 @@ until a keystore exists); the UI polish used `feature/ui-design-polish`.
     reasonable given they're dense data screens rather than a first-impression
     surface; revisit if the user wants further polish there specifically.
 
+## What's DONE — post-launch: Customer App self-service profile
+
+Also on `feature/ui-design-polish` (no dedicated phase branch — small,
+additive feature on top of the UI polish work).
+
+- Customers can now view and edit their own profile from a new "My profile"
+  entry point (AppBar icon on `CustomerHomeScreen`, and the header avatar is
+  tappable too): `ProfileScreen` (view) → `EditProfileScreen` (edit), backed
+  by `FirestoreService.updateOwnProfile`.
+- Editable: name, alternate mobile number, and every address field (society,
+  block, floor, flat, landmark, final address). **Locked, by design, and
+  never shown as editable anywhere in this flow**: mobile number (the login
+  id) and password — both remain Admin-only, consistent with the project's
+  existing no-self-service-password decision. Enforced in two independent
+  places: the UI simply never renders an edit control for them, and the
+  Firestore rule for `customers/{id}` update rejects any write where
+  `mobile`, `active`, `assignedDeliveryBoyId` or `milkTypes` differ from the
+  stored values (deployed to `ssd-farm`).
+- `CustomerAvatar` (promoted to `ssd_shared` so Admin's `CustomerListScreen`
+  reuses it too) shows the customer's initial in a navy circle.
+- **Profile photo upload was built, then deliberately removed** before
+  merging: `image_picker` plus a base64-in-Firestore encode/decode path were
+  implemented and briefly working, but the user asked to drop it and ship
+  the rest ("leave image update, but done other required facilities").
+  Rolled back cleanly — no dead code left behind: `image_picker` dependency
+  removed from the Customer App, `CustomerModel.profilePhotoBase64` field
+  removed entirely (model/`fromFirestore`/`toMap`/`copyWith` all
+  simplified back down), `CustomerAvatar` back to initials-only, iOS
+  `Info.plist` usage-description keys reverted. If photo upload is wanted
+  later, it still needs the same Blaze-plan-vs-base64 trade-off call — see
+  the Storage/photo-upload bullet under Pending.
+- Verified: `shared/ssd_shared` (54 tests) and Customer App both analyze and
+  test clean after the removal.
+- **Not yet done**: on-device confirmation from the user that the Profile
+  section (view, edit, save) actually works end-to-end on the Redmi Note 9
+  Pro Max — pending before this is considered fully closed out.
+
 ## What's PENDING
 
 **All 8 phases of the original Development Plan are done.** What's left falls
