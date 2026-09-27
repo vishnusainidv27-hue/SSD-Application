@@ -4,6 +4,7 @@ import 'package:ssd_shared/ssd_shared.dart';
 
 import 'bill_view_screen.dart';
 import 'delivery_history_screen.dart';
+import 'profile_screen.dart';
 import 'requests_screen.dart';
 
 /// Dashboard for a signed-in Customer (Requirements §5.2): a greeting header,
@@ -29,6 +30,16 @@ class CustomerHomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('SSD Farm'),
         actions: [
+          IconButton(
+            tooltip: 'My profile',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    ProfileScreen(customerId: customerId, firestoreService: firestoreService),
+              ),
+            ),
+          ),
           NotificationCentre(userId: customerId, firestoreService: firestoreService),
           IconButton(
             tooltip: 'Log out',
@@ -119,48 +130,50 @@ class _WelcomeHeader extends StatelessWidget {
     return FutureBuilder<CustomerModel?>(
       future: firestoreService.getCustomer(customerId),
       builder: (context, snapshot) {
-        final name = snapshot.data?.name;
+        final customer = snapshot.data;
+        final name = customer?.name;
         return Card(
           margin: const EdgeInsets.only(bottom: AppSpacing.sm),
           color: AppTheme.brandNavy,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: Colors.white.withValues(alpha: 0.15),
-                  child: Text(
-                    (name == null || name.trim().isEmpty)
-                        ? '🥛'
-                        : name.trim()[0].toUpperCase(),
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w700, fontSize: 20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    ProfileScreen(customerId: customerId, firestoreService: firestoreService),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Row(
+                children: [
+                  customer == null
+                      ? const CircleAvatar(radius: 26, backgroundColor: Colors.white24)
+                      : CustomerAvatar(customer: customer, radius: 26),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (name == null || name.trim().isEmpty)
+                              ? 'Welcome back'
+                              : 'Welcome back, ${name.trim().split(' ').first}',
+                          style: theme.textTheme.titleLarge
+                              ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Here\'s what\'s happening with your milk.',
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (name == null || name.trim().isEmpty)
-                            ? 'Welcome back'
-                            : 'Welcome back, ${name.trim().split(' ').first}',
-                        style: theme.textTheme.titleLarge
-                            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Here\'s what\'s happening with your milk.',
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

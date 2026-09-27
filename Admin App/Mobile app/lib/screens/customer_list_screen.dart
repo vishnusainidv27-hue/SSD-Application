@@ -204,11 +204,10 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       if (c.flatNumber.isNotEmpty) 'Flat ${c.flatNumber}',
     ].join(' · ');
     final milk = c.milkTypes.map(_milkLabel).join(' + ');
-    final initial = c.name.trim().isEmpty ? '?' : c.name.trim()[0].toUpperCase();
 
     return ListTile(
       enabled: c.active,
-      leading: CircleAvatar(child: Text(initial)),
+      leading: CustomerAvatar(customer: c, radius: 20),
       title: Text(c.name),
       subtitle: Text([
         c.mobile,
