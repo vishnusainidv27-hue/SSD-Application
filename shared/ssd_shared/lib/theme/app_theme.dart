@@ -47,7 +47,15 @@ class AppTheme {
     appBarTheme: AppBarTheme(
       backgroundColor: brandNavy,
       foregroundColor: Colors.white,
-      elevation: 0,
+      // A gold-tinted shadow (rather than Material's default gray) so every
+      // screen gets a visible, on-brand separation between the header and
+      // the body below it. surfaceTintColor is disabled so Material 3
+      // doesn't also wash the navy app bar with a translucent overlay as
+      // the screen scrolls.
+      elevation: 6,
+      scrolledUnderElevation: 6,
+      shadowColor: brandGold,
+      surfaceTintColor: Colors.transparent,
       centerTitle: false,
       titleTextStyle: const TextStyle(
         color: Colors.white,
