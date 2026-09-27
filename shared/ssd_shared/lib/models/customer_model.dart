@@ -29,6 +29,13 @@ class CustomerModel {
   final bool active;
   final DateTime? createdAt;
 
+  /// A small profile photo, base64-encoded and stored directly on this
+  /// document — not a separate file. Firebase Storage isn't enabled on the
+  /// Spark plan (Requirements §2.4), so `EditProfileScreen` compresses the
+  /// picked image down to a few tens of KB before saving here, comfortably
+  /// inside Firestore's 1 MiB document limit. Null/empty means no photo set.
+  final String? profilePhotoBase64;
+
   CustomerModel({
     required this.id,
     required this.name,
@@ -46,9 +53,47 @@ class CustomerModel {
     this.milkTypes = const [],
     this.active = true,
     this.createdAt,
+    this.profilePhotoBase64,
   });
 
   bool get hasLocation => latitude != null && longitude != null;
+
+  CustomerModel copyWith({
+    String? name,
+    String? alternateMobile,
+    String? societyName,
+    String? blockName,
+    String? floor,
+    String? flatNumber,
+    String? landmark,
+    String? finalAddress,
+    double? latitude,
+    double? longitude,
+    Object? profilePhotoBase64 = _unset,
+  }) =>
+      CustomerModel(
+        id: id,
+        name: name ?? this.name,
+        mobile: mobile,
+        alternateMobile: alternateMobile ?? this.alternateMobile,
+        societyName: societyName ?? this.societyName,
+        blockName: blockName ?? this.blockName,
+        floor: floor ?? this.floor,
+        flatNumber: flatNumber ?? this.flatNumber,
+        landmark: landmark ?? this.landmark,
+        finalAddress: finalAddress ?? this.finalAddress,
+        latitude: latitude ?? this.latitude,
+        longitude: longitude ?? this.longitude,
+        assignedDeliveryBoyId: assignedDeliveryBoyId,
+        milkTypes: milkTypes,
+        active: active,
+        createdAt: createdAt,
+        profilePhotoBase64: identical(profilePhotoBase64, _unset)
+            ? this.profilePhotoBase64
+            : profilePhotoBase64 as String?,
+      );
+
+  static const Object _unset = Object();
 
   /// Builds the readable "Final Address" from the structured fields, e.g.
   /// "Flat 402, Floor 4, Block C, Green Valley Society, Near City Hospital".
@@ -98,6 +143,7 @@ class CustomerModel {
       ],
       active: data['active'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      profilePhotoBase64: data['profilePhotoBase64'] as String?,
     );
   }
 
@@ -118,5 +164,6 @@ class CustomerModel {
         'assignedDeliveryBoyId': assignedDeliveryBoyId,
         'milkTypes': [for (final t in milkTypes) t.name],
         'active': active,
+        'profilePhotoBase64': profilePhotoBase64,
       };
 }

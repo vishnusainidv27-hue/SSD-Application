@@ -116,6 +116,21 @@ class FirestoreService {
     await batch.commit();
   }
 
+  /// A customer edits their own profile (Requirements §5.6): name, alternate
+  /// number, address fields, map pin, and photo — never `mobile` (the login
+  /// id), `active`, `assignedDeliveryBoyId` or `milkTypes` (subscription
+  /// changes go through the Phase 5 request/approval flow, not a raw profile
+  /// edit). This is a plain single-document update — unlike Admin's
+  /// [updateCustomer], it doesn't touch `subscriptions` or mirror the name
+  /// into `users/{id}`, since the customer can't write there and nothing
+  /// customer-facing reads that mirror.
+  ///
+  /// The Firestore rule for `customers` independently enforces the same
+  /// restriction server-side, so this is a real security boundary, not just
+  /// a UI one.
+  Future<void> updateOwnProfile(CustomerModel customer) =>
+      _db.collection(_customers).doc(customer.id).update(customer.toMap());
+
   /// Deactivates / reactivates a customer. Writes both `customers/{id}` and
   /// `users/{id}` — the latter is what actually blocks login (client-side in
   /// AuthService and server-side in the Firestore rules' isActiveUser()).
