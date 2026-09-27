@@ -68,5 +68,13 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<!-- Required by image_picker (Edit Profile's photo picker) — Apple
+		     requires these strings even for image_picker's own permission
+		     prompts. Not yet built/tested on iOS (needs a Mac), but adding this
+		     now avoids a known first-run crash on iOS. -->
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Used to set your profile photo.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>Used to take a profile photo.</string>
 	</dict>
 </plist>
