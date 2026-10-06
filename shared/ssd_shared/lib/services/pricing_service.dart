@@ -51,12 +51,18 @@ class PricingService {
   /// so no composite Firestore index is needed.
   Future<List<PriceModel>> pricesFor(MilkType milkType,
       {String grade = PriceModel.defaultGrade}) async {
+    // Filter the grade here, not in the query: records saved before grades
+    // existed have no `grade` field, and Firestore's equality filter would
+    // silently skip them, pricing those deliveries at 0.
     final snap = await _db
         .collection(_priceList)
         .where('milkType', isEqualTo: milkType.name)
-        .where('grade', isEqualTo: grade)
         .get();
-    final prices = [for (final doc in snap.docs) PriceModel.fromFirestore(doc)];
+    final prices = [
+      for (final doc in snap.docs)
+        if (PriceModel.fromFirestore(doc).grade == grade)
+          PriceModel.fromFirestore(doc),
+    ];
     prices.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
     return prices;
   }

@@ -189,10 +189,43 @@ class _PriceListScreenState extends State<PriceListScreen> {
     );
   }
 
+  Future<void> _repriceZero() async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Checking deliveries priced at 0…')));
+    try {
+      final fixed = await DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      ).repriceZeroRateDeliveries();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(fixed == 0
+              ? 'No deliveries are priced at 0 that have a price set.'
+              : 'Re-priced $fixed ${fixed == 1 ? 'delivery' : 'deliveries'}.'),
+        ));
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Could not fix prices. Check your connection.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Prices')),
+      appBar: AppBar(
+        title: const Text('Prices'),
+        actions: [
+          IconButton(
+            tooltip: 'Fix deliveries priced at 0',
+            icon: const Icon(Icons.build_circle_outlined),
+            onPressed: _repriceZero,
+          ),
+        ],
+      ),
       body: StreamBuilder<List<PriceModel>>(
         stream: _prices,
         builder: (context, snapshot) {

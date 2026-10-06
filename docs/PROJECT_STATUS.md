@@ -754,6 +754,19 @@ mobile number.
     show exceptions only), and changing the **rate** of a past entry (it keeps the
     rate effective on its day).
   - Tests: `save_delivery_test.dart` (2).
+- **Bug fixed: deliveries, summaries and bills showed a price of 0.** Cause:
+  `PricingService.pricesFor` filtered by `grade` inside the Firestore query.
+  Price records saved before grades existed have no `grade` field, and Firestore's
+  equality filter skips them, so those days were saved at a rate of 0. The Prices
+  screen still showed the rate because it reads every record and fills in the
+  default grade. **Fix:** the grade is now matched in code, so legacy records are
+  found. Rows already saved at 0 are not rewritten by generation (it never
+  overwrites a row), so they need a one-time repair: Prices screen → the
+  build-icon button, "Fix deliveries priced at 0". It re-prices each such row at
+  the rate effective on its own date, and leaves rows alone where no price
+  existed on that date. Tests: `shared/ssd_shared/test/zero_rate_test.dart` (2).
+  **Watch for:** any new Firestore query that filters on a field that older
+  records may not have will silently miss them.
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

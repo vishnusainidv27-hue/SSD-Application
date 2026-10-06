@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/customer_model.dart';
 import '../models/delivery_model.dart';
+import '../models/subscription_model.dart';
 import '../models/price_model.dart';
 import '../utils/delivery_planner.dart';
 import 'firestore_service.dart';
@@ -38,6 +39,44 @@ class DeliveryPlanningService {
   /// an assigned delivery boy. Returns how many new rows were created.
   Future<int> generateDeliveriesForDate(DateTime date) =>
       generateDeliveries(from: date, to: date);
+
+  /// Fixes delivery rows saved with a rate of 0 (made before the price could be
+  /// read — see [PricingService.pricesFor]). Each is re-priced at the rate
+  /// effective on its own date. Rows with no price on their date stay at 0,
+  /// which is correct when no rate was set yet. Returns how many were fixed.
+  Future<int> repriceZeroRateDeliveries() async {
+    final snap = await _db
+        .collection(_deliveries)
+        .where('rateApplied', isEqualTo: 0)
+        .get();
+    final priceCache = <String, List<PriceModel>>{};
+    final toFix = <DocumentReference<Map<String, dynamic>>, double>{};
+    for (final doc in snap.docs) {
+      final data = doc.data();
+      final milk = MilkType.values.firstWhere(
+          (t) => t.name == data['milkType'],
+          orElse: () => MilkType.cow);
+      final grade = data['grade'] as String? ?? PriceModel.defaultGrade;
+      final date = data['date'] as Timestamp?;
+      if (date == null) continue;
+      final key = '${milk.name}|$grade';
+      final prices = priceCache[key] ??=
+          await pricingService.pricesFor(milk, grade: grade);
+      final rate = PricingService.rateFor(
+          prices, PriceModel.dayFromTimestamp(date))?.ratePerLitre;
+      if (rate != null && rate > 0) toFix[doc.reference] = rate;
+    }
+
+    final refs = toFix.keys.toList();
+    for (var i = 0; i < refs.length; i += _batchSize) {
+      final batch = _db.batch();
+      for (final ref in refs.skip(i).take(_batchSize)) {
+        batch.update(ref, {'rateApplied': toFix[ref]});
+      }
+      await batch.commit();
+    }
+    return refs.length;
+  }
 
   /// Generates `deliveries` rows for every day from [from] to [to] (both
   /// inclusive). Pass [customer] to limit it to one customer — used when Admin
