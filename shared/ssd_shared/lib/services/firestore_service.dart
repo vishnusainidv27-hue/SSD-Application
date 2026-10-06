@@ -481,6 +481,17 @@ class FirestoreService {
   /// Delivery boy marks one entry delivered/not-delivered (with an optional
   /// remark — the mandatory "not delivered" reason is folded into it by the
   /// caller). Sets `markedAt` to the server time.
+  /// Admin correction of one delivery row, for any date: status (including
+  /// back to pending or skipped), quantity and remark. Unlike [markDelivery],
+  /// which is the delivery boy's "done / not done" tap, this is not restricted
+  /// to those two statuses. `markedAt` is stamped only when the status is a
+  /// real mark (not pending).
+  Future<void> saveDelivery(DeliveryModel delivery) => _db
+      .collection(_deliveries)
+      .doc(delivery.id)
+      .set(delivery.toMap(
+          markStatus: delivery.status != DeliveryStatus.pending));
+
   Future<void> markDelivery(DeliveryModel delivery) {
     assert(delivery.status == DeliveryStatus.delivered ||
         delivery.status == DeliveryStatus.notDelivered);

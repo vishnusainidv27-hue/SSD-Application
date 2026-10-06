@@ -224,6 +224,8 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Admin can mark any delivery as delivered or not delivered (with a reason) on the delivery boy's behalf, for today or a past day. Future and skipped days can't be marked. Bills count only delivered rows
 
+- From a customer's delivery calendar, tapping a date shows that day's status for each slot and milk (delivered, not delivered, pending, skipped), with quantity and rate. Admin can correct a past or today entry (status, quantity, skip, or back to pending), and can skip or change the quantity of an upcoming day for one milk and slot
+
 - Day-wise, society-wise, and delivery-boy-wise delivery status: Delivered / Not Delivered / Skipped-by-customer / Pending
 
 - Filters: date range, society, delivery boy, milk type, delivery status, customer

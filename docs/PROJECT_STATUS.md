@@ -735,6 +735,25 @@ mobile number.
     slot picker there if Admin needs per-slot control.
   - Tests: `delivery_slot_test.dart` (7, incl. two lines with different slots and
     quantities planned correctly, and the evening mark not touching the morning row).
+- **Customer delivery calendar: tap a date to see and change that day.**
+  Admin → Customers → ⋮ → Delivery calendar. The calendar now reaches a year
+  back and forward. Tapping a date opens **CustomerDayScreen**:
+  - **Past and today:** each delivery entry for that day, by slot and milk, with
+    quantity, rate, amount, status and reason. Admin can mark delivered, mark not
+    delivered (with a reason), change the quantity, skip the line, or set it back
+    to pending (`FirestoreService.saveDelivery`, which allows any status, unlike
+    the delivery boy's `markDelivery`). If a day has no entries yet, they are
+    created from the subscription first.
+  - **Future:** the planned deliveries for that day. Admin can skip a line or
+    change its quantity; these are saved as approved exceptions for that milk and
+    slot, and applied to any entry already generated for that day. "Remove skip"
+    or "Remove change" undoes it.
+  - Bulk changes (No delivery / Change quantity on several dates) are still
+    there behind the **Select several dates** toggle, for upcoming dates only.
+  - Not built: a status marker on each date in the calendar grid (the dots still
+    show exceptions only), and changing the **rate** of a past entry (it keeps the
+    rate effective on its day).
+  - Tests: `save_delivery_test.dart` (2).
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

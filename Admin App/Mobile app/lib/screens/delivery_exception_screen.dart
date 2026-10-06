@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
+
+import 'customer_day_screen.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 /// Per-customer delivery calendar (Requirements §4.2.4): Admin multi-selects
@@ -37,6 +39,8 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
       widget.firestoreService.watchExceptions(widget.customer.id);
 
   final Set<DateTime> _selected = {};
+  // Off: tapping a date opens its day. On: tapping adds dates to a bulk change.
+  bool _selectMode = false;
   DateTime _focused = DateTime.now();
   List<DeliveryExceptionModel> _all = const [];
   List<SubscriptionModel> _subscriptions = const [];
@@ -192,7 +196,21 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
     final canAct = _selected.isNotEmpty && !_saving;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.customer.name} — calendar')),
+      appBar: AppBar(
+        title: Text('${widget.customer.name} — calendar'),
+        actions: [
+          IconButton(
+            tooltip: _selectMode
+                ? 'Done selecting'
+                : 'Select several upcoming dates',
+            icon: Icon(_selectMode ? Icons.check : Icons.checklist),
+            onPressed: () => setState(() {
+              _selectMode = !_selectMode;
+              _selected.clear();
+            }),
+          ),
+        ],
+      ),
       body: StreamBuilder<List<DeliveryExceptionModel>>(
         stream: _exceptions,
         builder: (context, snapshot) {
@@ -205,16 +223,35 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
             padding: const EdgeInsets.only(bottom: 24),
             children: [
               TableCalendar<DeliveryExceptionModel>(
-                firstDay: _today,
+                firstDay: DateTime(_today.year - 1, _today.month, _today.day),
                 lastDay: DateTime(_today.year + 1, _today.month, _today.day),
-                focusedDay: _focused.isBefore(_today) ? _today : _focused,
+                focusedDay: _focused,
                 calendarFormat: CalendarFormat.month,
                 availableCalendarFormats: const {CalendarFormat.month: 'Month'},
                 selectedDayPredicate: (d) => _selected.contains(_day(d)),
                 onDaySelected: (selected, focused) {
+                  final d = _day(selected);
+                  setState(() => _focused = focused);
+                  if (!_selectMode) {
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => CustomerDayScreen(
+                        customer: widget.customer,
+                        date: d,
+                        authService: widget.authService,
+                        firestoreService: widget.firestoreService,
+                      ),
+                    ));
+                    return;
+                  }
+                  if (d.isBefore(_today)) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(const SnackBar(
+                          content: Text(
+                              'Bulk changes are for upcoming dates. Tap a past date to edit it.')));
+                    return;
+                  }
                   setState(() {
-                    _focused = focused;
-                    final d = _day(selected);
                     if (!_selected.remove(d)) _selected.add(d);
                   });
                 },
@@ -227,7 +264,7 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
                   _selected.isEmpty
-                      ? 'Tap dates to select them. Red dot = no delivery, '
+                      ? 'Tap a date to see and change that day. Red dot = no delivery, '
                           'other dot = quantity change, grey dot = pending '
                           'customer request.'
                       : '${_selected.length} date${_selected.length == 1 ? '' : 's'} selected',
