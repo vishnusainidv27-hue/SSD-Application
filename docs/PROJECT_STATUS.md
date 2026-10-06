@@ -714,12 +714,25 @@ mobile number.
     and covered by `shared/ssd_shared/test/delivery_slot_test.dart`.
   - Shown on Admin tracking, the Delivery Boy list, the Customer dashboard
     ("Cow: 1 L (Morning)") and delivery history.
-  - **Open:** a quantity change or skip request from a customer (Phase 5) is
-    still per milk type, so with a cow line in each slot it applies to both.
-    Changing that to a per-slot request would need the request screen and the
-    approval queue to pick a slot.
-  - Not built: an Admin filter by slot on Delivery tracking, and a slot filter
-    on the Delivery Boy list (the slot is shown on each row, so this is optional).
+  - **Customer requests are per slot and per milk.** The request form asks for
+    a date, Skip or Change quantity, a **milk** (for a skip, "All milk" is
+    allowed; a quantity change needs one) and a **slot** (Morning, Evening or
+    Both). `DeliveryExceptionModel` gained `slot`, and `milkType` is kept on
+    skips. A null milk means all milk and a null slot means both slots, so
+    existing Admin "No delivery" (skip-all) and per-milk quantity records behave
+    as before. The planner now evaluates each milk line on its own: an exception
+    applies to a line when its milk and slot match or are null. Admin's
+    calendar still creates whole-day / per-milk exceptions, unchanged.
+  - Exception ids include the slot only when there is one, so existing ids are
+    unchanged.
+  - **Slot filters:** Admin Delivery tracking (filter chips: Morning / Evening)
+    and the Delivery Boy list (All / Morning / Evening, alongside search).
+  - Tests: `shared/ssd_shared/test/slot_requests_test.dart` (7, skip per line,
+    quantity per line, the whole-day skip and ids) and
+    `Delivery Boy App/test/slot_filter_test.dart` (3).
+  - **Open:** Admin's own calendar (Delivery calendar) has no slot choice yet,
+    so an Admin-made skip or quantity change still covers both slots. Add a
+    slot picker there if Admin needs per-slot control.
   - Tests: `delivery_slot_test.dart` (7, incl. two lines with different slots and
     quantities planned correctly, and the evening mark not touching the morning row).
 - **Left open / to confirm on device**: the full delete → recreate round trip

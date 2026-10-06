@@ -28,9 +28,12 @@ String _qtyLabel(double l) => l < 1 ? '${(l * 1000).round()} ml' : '$l L';
 String _describe(DeliveryExceptionModel e) {
   final scope =
       e.appliesFrom == ExceptionScope.onward ? ' (from this date onward)' : '';
-  return e.type == ExceptionType.skip
-      ? 'Skip delivery'
-      : '${_milkLabel(e.milkType!)}: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
+  final slot = e.slot == null ? 'both slots' : e.slot!.label;
+  if (e.type == ExceptionType.skip) {
+    final milk = e.milkType == null ? 'all milk' : _milkLabel(e.milkType!);
+    return 'Skip $milk · $slot';
+  }
+  return '${_milkLabel(e.milkType!)} · $slot: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
 }
 
 class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
@@ -68,7 +71,8 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
-            content: Text(approve ? 'Request approved.' : 'Request rejected.')));
+            content:
+                Text(approve ? 'Request approved.' : 'Request rejected.')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -97,7 +101,8 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
           final requests = snapshot.data!;
           if (requests.isEmpty) {
             return const EmptyState(
-                icon: Icons.check_circle_outline, message: 'No pending requests.');
+                icon: Icons.check_circle_outline,
+                message: 'No pending requests.');
           }
           return ListView.separated(
             padding: const EdgeInsets.all(12),

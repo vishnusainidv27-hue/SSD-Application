@@ -62,21 +62,33 @@ List<PlannedDelivery> plannedDeliveriesForDate({
   // last, then simply overwrite as we go.
   final ranked = [...inEffect]..sort(_byRecency);
 
-  DeliveryExceptionModel? skip;
-  final quantityByType = <MilkType, DeliveryExceptionModel>{};
-  for (final e in ranked) {
-    if (e.type == ExceptionType.skip) {
-      skip = e;
-    } else if (e.milkType != null) {
-      quantityByType[e.milkType!] = e;
-    }
-  }
-
   return [
     for (final sub in subscriptions)
       if (sub.active && !day.isBefore(PriceModel.dateOnly(sub.startDate)))
-        _plan(sub, skip, quantityByType[sub.milkType]),
+        _planLine(sub, ranked),
   ];
+}
+
+/// One milk line's day. An exception applies to the line when its milk type is
+/// null or matches, and its slot is null or matches. The most recent applicable
+/// skip (if any) wins over a quantity change; the most recent applicable
+/// quantity change sets the quantity.
+PlannedDelivery _planLine(
+    SubscriptionModel sub, List<DeliveryExceptionModel> ranked) {
+  DeliveryExceptionModel? skip;
+  DeliveryExceptionModel? quantityChange;
+  for (final e in ranked) {
+    if ((e.milkType != null && e.milkType != sub.milkType) ||
+        (e.slot != null && e.slot != sub.slot)) {
+      continue;
+    }
+    if (e.type == ExceptionType.skip) {
+      skip = e;
+    } else {
+      quantityChange = e;
+    }
+  }
+  return _plan(sub, skip, quantityChange);
 }
 
 bool _covers(DeliveryExceptionModel e, DateTime day) {

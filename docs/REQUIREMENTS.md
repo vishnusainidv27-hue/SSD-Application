@@ -379,7 +379,7 @@ other grades of the *same* milk type.
 
 This directly implements the requested rule that any change must ask whether it applies to one day only or from that date onward, and always requires Admin approval before taking effect.
 
-1.  Customer selects an upcoming date (past/today's already-in-progress delivery cannot be changed).
+1.  Customer selects an upcoming date (past/today's already-in-progress delivery cannot be changed) and the milk and slot (Morning, Evening or Both) the request is for. A skip can be for one milk or all milk.
 
 2.  Customer chooses: “Skip delivery on this date” or “Change quantity”.
 

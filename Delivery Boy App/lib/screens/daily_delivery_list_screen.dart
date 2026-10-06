@@ -76,7 +76,8 @@ class _ProgressHeader extends StatelessWidget {
                     value: progress,
                     strokeWidth: 4,
                     backgroundColor: Colors.white.withValues(alpha: 0.2),
-                    valueColor: const AlwaysStoppedAnimation(AppTheme.brandGold),
+                    valueColor:
+                        const AlwaysStoppedAnimation(AppTheme.brandGold),
                   ),
                   Icon(Icons.local_shipping_outlined,
                       color: Colors.white.withValues(alpha: 0.9), size: 20),
@@ -90,8 +91,8 @@ class _ProgressHeader extends StatelessWidget {
                 children: [
                   Text(
                     '$completed of $total delivered',
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
                   ),
                   Text(
                     "Today's route",
@@ -111,6 +112,7 @@ class _ProgressHeader extends StatelessWidget {
 class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
   final _searchController = TextEditingController();
   String _query = '';
+  DeliverySlot? _slot;
   bool _busyId(String id) => _busy.contains(id);
   final Set<String> _busy = {};
 
@@ -126,7 +128,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
   Future<List<DeliveryListEntry>> _joinCustomers(
       List<DeliveryModel> deliveries) async {
     final customers = await Future.wait([
-      for (final d in deliveries) widget.firestoreService.getCustomer(d.customerId),
+      for (final d in deliveries)
+        widget.firestoreService.getCustomer(d.customerId),
     ]);
     return [
       for (var i = 0; i < deliveries.length; i++)
@@ -137,8 +140,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
 
   Future<void> _navigate(CustomerModel customer) async {
     if (!customer.hasLocation) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No map location saved for this customer.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No map location saved for this customer.')));
       return;
     }
     final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query='
@@ -247,7 +250,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
             if (e.delivery.remark != null && e.delivery.remark!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(e.delivery.remark!, style: theme.textTheme.bodySmall),
+                child:
+                    Text(e.delivery.remark!, style: theme.textTheme.bodySmall),
               ),
             const SizedBox(height: 8),
             if (!actionable)
@@ -309,7 +313,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         title: const Text('Today\'s deliveries'),
         actions: [
           NotificationCentre(
-              userId: widget.deliveryBoyId, firestoreService: widget.firestoreService),
+              userId: widget.deliveryBoyId,
+              firestoreService: widget.firestoreService),
           IconButton(
             tooltip: 'Summary',
             icon: const Icon(Icons.summarize_outlined),
@@ -346,11 +351,13 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
               final all = joinSnap.data!;
-              final shown = filterDeliveryEntries(all, query: _query);
+              final shown =
+                  filterDeliveryEntries(all, query: _query, slot: _slot);
               final grouped = groupBySocietyAndBlock(shown);
 
-              final completed =
-                  all.where((e) => e.delivery.status == DeliveryStatus.delivered).length;
+              final completed = all
+                  .where((e) => e.delivery.status == DeliveryStatus.delivered)
+                  .length;
               final actionableTotal = all
                   .where((e) => e.delivery.status != DeliveryStatus.skipped)
                   .length;
@@ -358,9 +365,10 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
-                    child: _ProgressHeader(completed: completed, total: actionableTotal),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.md,
+                        AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+                    child: _ProgressHeader(
+                        completed: completed, total: actionableTotal),
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -374,11 +382,32 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                       ),
                     ),
                   ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+                    child: Row(children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: _slot == null,
+                        onSelected: (_) => setState(() => _slot = null),
+                      ),
+                      for (final s in DeliverySlot.values) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        ChoiceChip(
+                          label: Text(s.label),
+                          selected: _slot == s,
+                          onSelected: (_) => setState(() => _slot = s),
+                        ),
+                      ],
+                    ]),
+                  ),
                   Expanded(
                     child: all.isEmpty
                         ? const EmptyState(
                             icon: Icons.local_shipping_outlined,
-                            message: 'No deliveries assigned for today. Ask Admin '
+                            message:
+                                'No deliveries assigned for today. Ask Admin '
                                 'to check your assigned customers, or that '
                                 "today's list has been generated.",
                           )

@@ -55,6 +55,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
   String? _deliveryBoyId;
   MilkType? _milkType;
   DeliveryStatus? _status;
+  DeliverySlot? _slot;
 
   Stream<List<DeliveryModel>> get _deliveries =>
       widget.firestoreService.watchAllDeliveriesForDate(_date);
@@ -76,7 +77,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
       if (mounted) {
         setState(() => _error =
             'Could not generate today\'s list. Check your connection and '
-            'tap Refresh.');
+                'tap Refresh.');
       }
     } finally {
       if (mounted) setState(() => _generating = false);
@@ -207,7 +208,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     final delivered = deliveries.fold<double>(
         0,
         (sum, d) =>
-            sum + (d.status == DeliveryStatus.delivered ? d.quantityLitres : 0));
+            sum +
+            (d.status == DeliveryStatus.delivered ? d.quantityLitres : 0));
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -247,6 +249,14 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
             ),
             const SizedBox(width: 8),
           ],
+          for (final s in DeliverySlot.values) ...[
+            FilterChip(
+              label: Text(s.label),
+              selected: _slot == s,
+              onSelected: (on) => setState(() => _slot = on ? s : null),
+            ),
+            const SizedBox(width: 8),
+          ],
           for (final t in MilkType.values) ...[
             FilterChip(
               label: Text(_milkLabel(t)),
@@ -267,9 +277,11 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
               ],
               child: Chip(
                 avatar: const Icon(Icons.two_wheeler_outlined, size: 18),
-                label: Text(
-                    boys.where((b) => b.id == _deliveryBoyId).firstOrNull?.name ??
-                        'Delivery boy'),
+                label: Text(boys
+                        .where((b) => b.id == _deliveryBoyId)
+                        .firstOrNull
+                        ?.name ??
+                    'Delivery boy'),
               ),
             ),
           if (societies.isNotEmpty) ...[
@@ -321,7 +333,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
             return const EmptyState(
               icon: Icons.error_outline,
               message: 'Could not load deliveries. Check your '
-                    'connection and Firestore rules.',
+                  'connection and Firestore rules.',
             );
           }
           if (!snapshot.hasData) {
@@ -346,6 +358,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                     for (final d in all)
                       if ((_status == null || d.status == _status) &&
                           (_milkType == null || d.milkType == _milkType) &&
+                          (_slot == null || d.timeSlot == _slot) &&
                           (_deliveryBoyId == null ||
                               d.deliveryBoyId == _deliveryBoyId) &&
                           (_society == null ||
@@ -407,8 +420,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                       '${d.quantityLitres} L'
                                       '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}',
                                     ),
-                                    isThreeLine:
-                                        d.remark != null && d.remark!.isNotEmpty,
+                                    isThreeLine: d.remark != null &&
+                                        d.remark!.isNotEmpty,
                                     trailing: Text(_statusLabel(d.status),
                                         style: TextStyle(
                                             color: color,
