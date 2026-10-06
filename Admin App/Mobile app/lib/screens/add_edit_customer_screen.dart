@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
@@ -77,6 +78,16 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
 
   bool _loading = false;
   bool _loadingExisting = false;
+
+  /// The day milk starts for this customer. Any date is allowed, including
+  /// past ones (up to [_maxBackfillDays] back): saving a past start creates
+  /// that customer's earlier delivery entries so they can be marked and billed.
+  DateTime _startDate = DateUtils.dateOnly(DateTime.now());
+  DateTime? _savedStartDate; // the start the customer already had, if editing
+  static const int _maxBackfillDays = 366;
+
+  DateTime get _earliestStartDate => DateUtils.dateOnly(DateTime.now())
+      .subtract(const Duration(days: _maxBackfillDays));
   bool _loadFailed = false;
   String? _error;
 
@@ -147,6 +158,12 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                 sub.quantityLitres.toString();
           }
         }
+        if (subs.isNotEmpty) {
+          _savedStartDate = subs
+              .map((sub) => sub.startDate)
+              .reduce((a, b) => a.isBefore(b) ? a : b);
+          _startDate = _savedStartDate!;
+        }
         _loadingExisting = false;
       });
     } catch (_) {
@@ -213,8 +230,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
             grade: _gradeChoice[type]!,
             quantityLitres: _quantityFor(type)!,
             frequency: _existingSubscriptions[type]?.frequency ?? 'daily',
-            startDate: _existingSubscriptions[type]?.startDate ??
-                DateUtils.dateOnly(DateTime.now()),
+            startDate: _startDate,
           ),
     ];
   }
@@ -224,6 +240,11 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (!_subscribed.values.any((v) => v)) {
       setState(() => _error = 'Select at least one milk type.');
+      return;
+    }
+    if (_startDate.isBefore(_earliestStartDate)) {
+      setState(() => _error =
+          'Milk can start up to a year back. Pick a later start date.');
       return;
     }
 
@@ -282,6 +303,29 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         await widget.firestoreService.updateCustomer(customer, subscriptions);
       } else {
         await widget.firestoreService.createCustomer(customer, subscriptions);
+      }
+
+      // A start date that is today or earlier needs its delivery entries
+      // created from that date up to today (idempotent: existing rows, and
+      // any marks already made, are left alone).
+      final today = DateUtils.dateOnly(DateTime.now());
+      final startChanged = _savedStartDate == null || _startDate != _savedStartDate;
+      if (startChanged &&
+          !_startDate.isAfter(today) &&
+          customer.assignedDeliveryBoyId != null) {
+        try {
+          await DeliveryPlanningService(
+            firestoreService: widget.firestoreService,
+            pricingService: widget.pricingService,
+          ).generateDeliveries(from: _startDate, to: today, customer: customer);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Saved, but the past delivery entries could not be '
+                  'created. Open Delivery tracking for those dates to finish.'),
+            ));
+          }
+        }
       }
       if (!mounted) return;
       setState(() => _loading = false);
@@ -351,6 +395,22 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     'Delivery': Icons.two_wheeler_outlined,
     'Milk subscription': Icons.local_drink_outlined,
   };
+
+  Future<void> _pickStartDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: _startDate.isBefore(_earliestStartDate)
+          ? _startDate
+          : _earliestStartDate,
+      lastDate: DateTime(today.year + 1, today.month, today.day),
+      helpText: 'Milk starts from',
+    );
+    if (picked != null) {
+      setState(() => _startDate = DateUtils.dateOnly(picked));
+    }
+  }
 
   Widget _sectionTitle(String text) => SectionHeader(
         text,
@@ -693,6 +753,13 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       },
                     ),
                     _sectionTitle('Milk subscription'),
+                    OutlinedButton.icon(
+                      onPressed: enabled ? _pickStartDate : null,
+                      icon: const Icon(Icons.event_outlined),
+                      label: Text(
+                          'Milk starts from: ${DateFormat('d MMM yyyy').format(_startDate)} (change)'),
+                    ),
+                    _gap(),
                     StreamBuilder<List<PriceModel>>(
                       stream: _prices,
                       builder: (context, snapshot) {

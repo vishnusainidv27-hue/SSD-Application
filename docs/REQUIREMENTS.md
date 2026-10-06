@@ -198,7 +198,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Delivery frequency: Daily / Alternate days / Custom weekly pattern (e.g. skip Sundays)
 
-- Subscription start date
+- Subscription start date — chosen by Admin on Add/Edit customer. Any date is allowed, including a past date up to 366 days back; a past start creates that customer's delivery entries from that date to today, each at the rate effective on its own day
 
 - Advance date-wise exceptions: Admin can mark specific upcoming dates as “no delivery” or “different quantity” directly while creating or later editing the customer (a simple calendar picker with multi-select)
 
@@ -221,6 +221,8 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 - Bulk actions: e.g. reassign all customers of Society X to a different delivery boy
 
 ## 4.4 Delivery Tracking (Admin view)
+
+- Admin can mark any delivery as delivered or not delivered (with a reason) on the delivery boy's behalf, for today or a past day. Future and skipped days can't be marked. Bills count only delivered rows
 
 - Day-wise, society-wise, and delivery-boy-wise delivery status: Delivered / Not Delivered / Skipped-by-customer / Pending
 

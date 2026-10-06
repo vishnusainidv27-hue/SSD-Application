@@ -669,6 +669,32 @@ mobile number.
   `AuthService.validateMobileNumber` / `validateOptionalMobileNumber` (shared).
   `AuthService.normalizeMobile` still keeps the last 10 digits, so existing data
   is unaffected. Tests: `shared/ssd_shared/test/mobile_validation_test.dart`.
+- **Backdated milk start + Admin marking.**
+  - **Milk starts from** date on Add/Edit customer (above the milk type
+    section). Defaults to today; can be any date up to **366 days back**, or in
+    the future. Stored as each subscription's `startDate`, which the planner
+    already honours.
+  - Saving a start that is today or earlier, with a delivery boy assigned, runs
+    `DeliveryPlanningService.generateDeliveries(from: start, to: today,
+    customer:)`. That creates each missing day's `deliveries` row at **that
+    day's** rate, so a mid-range price change is billed correctly. Existing rows
+    and marks are never overwritten. Moving the start later does not delete
+    earlier rows.
+  - **Admin can mark deliveries** on Delivery tracking: tap a row → Mark
+    delivered, or Mark not delivered with a reason (the same four reasons the
+    Delivery Boy App uses). Today and past days only; future days and skipped
+    days can't be marked. Uses the existing `markDelivery`, so bills pick it up
+    automatically.
+  - **Open decision (needs the user):** backdated days are created as
+    **pending**, and bills only count delivered rows. So a customer started in
+    the past must have each of those days marked, or they are billed as zero.
+    Options: (a) keep as is and mark each day by hand; (b) add a bulk "mark all
+    pending days up to today as delivered" action per customer, which saves
+    time but assumes every past day was delivered; (c) a range picker to mark
+    a block of days at once. Not yet built.
+  - Tests: `shared/ssd_shared/test/backdated_start_test.dart` (3 — one row per
+    day at the correct rate across a price change, idempotent with existing
+    marks, no delivery boy → no rows).
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned
