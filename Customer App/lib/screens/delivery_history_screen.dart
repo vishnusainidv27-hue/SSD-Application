@@ -109,7 +109,7 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
         child: Icon(Icons.local_drink_outlined, color: color),
       ),
       title: Text(_dateFormat.format(d.date)),
-      subtitle: Text('${_milkLabel(d.milkType)} · ${d.quantityLitres} L · '
+      subtitle: Text('${_milkLabel(d.milkType)} · ${d.timeSlot.label} · ${d.quantityLitres} L · '
           '${_statusLabel(d.status)}'
           '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}'),
       isThreeLine: d.remark != null && d.remark!.isNotEmpty,

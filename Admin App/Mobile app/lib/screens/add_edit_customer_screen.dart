@@ -84,6 +84,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   /// that customer's earlier delivery entries so they can be marked and billed.
   DateTime _startDate = DateUtils.dateOnly(DateTime.now());
   DateTime? _savedStartDate; // the start the customer already had, if editing
+
+  /// Morning (default), evening or both — applies to every milk type the
+  /// customer takes. 'both' means one delivery per slot each day.
+  String _timeSlot = SubscriptionModel.defaultTimeSlot;
   static const int _maxBackfillDays = 366;
 
   DateTime get _earliestStartDate => DateUtils.dateOnly(DateTime.now())
@@ -163,6 +167,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
               .map((sub) => sub.startDate)
               .reduce((a, b) => a.isBefore(b) ? a : b);
           _startDate = _savedStartDate!;
+          _timeSlot = subs.first.timeSlot;
         }
         _loadingExisting = false;
       });
@@ -231,6 +236,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
             quantityLitres: _quantityFor(type)!,
             frequency: _existingSubscriptions[type]?.frequency ?? 'daily',
             startDate: _startDate,
+            timeSlot: _timeSlot,
           ),
     ];
   }
@@ -753,6 +759,29 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       },
                     ),
                     _sectionTitle('Milk subscription'),
+                    Text('Delivery time',
+                        style: Theme.of(context).textTheme.labelLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                            value: SubscriptionModel.morning,
+                            label: Text('Morning'),
+                            icon: Icon(Icons.wb_sunny_outlined)),
+                        ButtonSegment(
+                            value: SubscriptionModel.evening,
+                            label: Text('Evening'),
+                            icon: Icon(Icons.nights_stay_outlined)),
+                        ButtonSegment(
+                            value: SubscriptionModel.both,
+                            label: Text('Both')),
+                      ],
+                      selected: {_timeSlot},
+                      onSelectionChanged: enabled
+                          ? (choice) => setState(() => _timeSlot = choice.first)
+                          : null,
+                    ),
+                    _gap(),
                     OutlinedButton.icon(
                       onPressed: enabled ? _pickStartDate : null,
                       icon: const Icon(Icons.event_outlined),

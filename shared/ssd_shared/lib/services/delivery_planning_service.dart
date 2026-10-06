@@ -73,7 +73,7 @@ class DeliveryPlanningService {
           date: day,
         );
         for (final item in plan) {
-          final id = DeliveryModel.idFor(c.id, day, item.milkType);
+          final id = DeliveryModel.idFor(c.id, day, item.milkType, item.slot);
           final exists = await _db.collection(_deliveries).doc(id).get();
           if (exists.exists) continue; // already generated or already marked
 
@@ -93,6 +93,7 @@ class DeliveryPlanningService {
                 ? DeliveryStatus.skipped
                 : DeliveryStatus.pending,
             deliveryBoyId: c.assignedDeliveryBoyId,
+            timeSlot: item.slot,
           ));
         }
       }

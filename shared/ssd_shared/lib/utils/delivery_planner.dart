@@ -1,4 +1,5 @@
 import '../models/delivery_exception_model.dart';
+import '../models/delivery_slot.dart';
 import '../models/price_model.dart';
 import '../models/subscription_model.dart';
 
@@ -14,9 +15,13 @@ class PlannedDelivery {
     required this.grade,
     required this.quantityLitres,
     required this.skipped,
+    this.slot = DeliverySlot.morning,
   });
 
   final MilkType milkType;
+
+  /// Morning or evening. A 'both' subscription yields one entry per slot.
+  final DeliverySlot slot;
 
   /// The subscription's price grade (see [PriceModel.grade]) — carried
   /// through so [DeliveryPlanningService] prices this delivery at the right
@@ -70,7 +75,8 @@ List<PlannedDelivery> plannedDeliveriesForDate({
   return [
     for (final sub in subscriptions)
       if (sub.active && !day.isBefore(PriceModel.dateOnly(sub.startDate)))
-        _plan(sub, skip, quantityByType[sub.milkType]),
+        for (final slot in sub.deliverySlots)
+          _plan(sub, skip, quantityByType[sub.milkType], slot),
   ];
 }
 
@@ -96,14 +102,15 @@ int _byRecency(DeliveryExceptionModel a, DeliveryExceptionModel b) {
   return aCreated.compareTo(bCreated);
 }
 
-PlannedDelivery _plan(SubscriptionModel sub,
-    DeliveryExceptionModel? skip, DeliveryExceptionModel? quantityChange) {
+PlannedDelivery _plan(SubscriptionModel sub, DeliveryExceptionModel? skip,
+    DeliveryExceptionModel? quantityChange, DeliverySlot slot) {
   if (skip != null) {
     return PlannedDelivery(
       milkType: sub.milkType,
       grade: sub.grade,
       quantityLitres: sub.quantityLitres,
       skipped: true,
+      slot: slot,
     );
   }
   return PlannedDelivery(
@@ -111,5 +118,6 @@ PlannedDelivery _plan(SubscriptionModel sub,
     grade: sub.grade,
     quantityLitres: quantityChange?.requestedQty ?? sub.quantityLitres,
     skipped: false,
+    slot: slot,
   );
 }

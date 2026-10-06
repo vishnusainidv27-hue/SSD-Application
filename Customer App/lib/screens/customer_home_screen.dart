@@ -276,7 +276,8 @@ class _UpcomingDeliveryCard extends StatelessWidget {
     return Text(
       [
         for (final p in plan)
-          if (!p.skipped) '${_milkLabel(p.milkType)}: ${_qtyLabel(p.quantityLitres)}',
+          if (!p.skipped)
+            '${_milkLabel(p.milkType)}: ${_qtyLabel(p.quantityLitres)} (${p.slot.label})',
       ].join(' · '),
       style: theme.textTheme.titleMedium?.copyWith(color: AppTheme.brandGreen),
     );

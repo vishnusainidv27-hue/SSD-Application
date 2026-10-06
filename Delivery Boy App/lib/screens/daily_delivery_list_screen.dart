@@ -161,6 +161,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         rateApplied: e.delivery.rateApplied,
         status: DeliveryStatus.delivered,
         deliveryBoyId: widget.deliveryBoyId,
+        timeSlot: e.delivery.timeSlot,
       ));
     } catch (_) {
       if (mounted) {
@@ -189,6 +190,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         status: DeliveryStatus.notDelivered,
         remark: remark,
         deliveryBoyId: widget.deliveryBoyId,
+        timeSlot: e.delivery.timeSlot,
       ));
     } catch (_) {
       if (mounted) {
@@ -229,7 +231,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                       Text(
-                        '${_milkLabel(e.delivery.milkType)} · '
+                        '${_milkLabel(e.delivery.milkType)} · ${e.delivery.timeSlot.label} · '
                         '${e.delivery.quantityLitres} L',
                       ),
                     ],

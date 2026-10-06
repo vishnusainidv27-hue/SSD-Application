@@ -202,7 +202,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Advance date-wise exceptions: Admin can mark specific upcoming dates as “no delivery” or “different quantity” directly while creating or later editing the customer (a simple calendar picker with multi-select)
 
-- Delivery time slot (Morning / Evening) if the business runs two shifts
+- Delivery time: Morning (default), Evening, or Both. 'Both' gives one delivery per slot each day, each for the full quantity (see PROJECT_STATUS open decision). Shown to Customer, Delivery Boy and Admin
 
 - Assign a default Delivery Boy / route to this customer
 
@@ -351,7 +351,7 @@ other grades of the *same* milk type.
 
 ## 5.2 Home / Dashboard
 
-- Today's/tomorrow's scheduled delivery (milk type + quantity)
+- Today's/tomorrow's scheduled delivery (milk type + quantity + Morning/Evening)
 
 - Current outstanding amount and last payment date
 

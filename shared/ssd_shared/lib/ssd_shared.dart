@@ -8,6 +8,7 @@ export 'models/subscription_model.dart';
 export 'models/delivery_boy_model.dart';
 export 'models/delivery_exception_model.dart';
 export 'models/delivery_model.dart';
+export 'models/delivery_slot.dart';
 export 'models/price_model.dart';
 export 'models/payment_model.dart';
 export 'models/bill_model.dart';

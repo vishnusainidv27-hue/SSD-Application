@@ -170,6 +170,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
         status: status,
         remark: remark,
         deliveryBoyId: d.deliveryBoyId,
+        timeSlot: d.timeSlot,
       ));
       _showMessage(status == DeliveryStatus.delivered
           ? 'Marked delivered.'
@@ -402,7 +403,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                         d, customer?.name ?? d.customerId),
                                     subtitle: Text(
                                       '${customer?.societyName ?? ''} · '
-                                      '${_milkLabel(d.milkType)} · '
+                                      '${_milkLabel(d.milkType)} · ${d.timeSlot.label} · '
                                       '${d.quantityLitres} L'
                                       '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}',
                                     ),

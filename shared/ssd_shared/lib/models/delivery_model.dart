@@ -1,3 +1,4 @@
+import 'delivery_slot.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'price_model.dart';
@@ -44,18 +45,29 @@ class DeliveryModel {
     this.remark,
     this.deliveryBoyId,
     this.markedAt,
+    this.timeSlot = DeliverySlot.morning,
   })  : date = PriceModel.dateOnly(date),
-        id = idFor(customerId, date, milkType);
+        id = idFor(customerId, date, milkType, timeSlot);
+
+  /// Morning or evening. A customer on 'both' has two rows a day, one per slot.
+  /// Callers that re-mark an existing row must pass its [timeSlot], or the
+  /// mark lands on the wrong (morning) row.
+  final DeliverySlot timeSlot;
 
   double get amount => quantityLitres * rateApplied;
 
   /// Deterministic id so a delivery boy re-marking the same customer + date +
   /// milk type overwrites rather than duplicates it.
-  static String idFor(String customerId, DateTime date, MilkType milkType) {
+  ///
+  /// Morning keeps the original id (no suffix), so rows written before time
+  /// slots existed still match; evening gets a `_evening` suffix.
+  static String idFor(String customerId, DateTime date, MilkType milkType,
+      [DeliverySlot slot = DeliverySlot.morning]) {
     final day = PriceModel.dateOnly(date);
     final d = '${day.year}${day.month.toString().padLeft(2, '0')}'
         '${day.day.toString().padLeft(2, '0')}';
-    return '${customerId}_${d}_${milkType.name}';
+    final base = '${customerId}_${d}_${milkType.name}';
+    return slot == DeliverySlot.morning ? base : '${base}_evening';
   }
 
   factory DeliveryModel.fromFirestore(
@@ -79,6 +91,7 @@ class DeliveryModel {
       remark: data['remark'] as String?,
       deliveryBoyId: data['deliveryBoyId'] as String?,
       markedAt: (data['markedAt'] as Timestamp?)?.toDate(),
+      timeSlot: DeliverySlot.fromName(data['timeSlot'] as String?),
     );
   }
 
@@ -96,6 +109,7 @@ class DeliveryModel {
         'status': status.name,
         'remark': remark,
         'deliveryBoyId': deliveryBoyId,
+        'timeSlot': timeSlot.name,
         if (markStatus) 'markedAt': FieldValue.serverTimestamp(),
       };
 }
