@@ -203,21 +203,15 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
                       textInputAction: TextInputAction.next,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
+                        LengthLimitingTextInputFormatter(
+                            AuthService.mobileNumberLength),
                       ],
                       decoration: const InputDecoration(
                         labelText: 'Mobile number',
                         prefixIcon: Icon(Icons.phone_outlined),
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) {
-                        final mobile = v?.trim() ?? '';
-                        if (mobile.isEmpty) return 'Enter a mobile number';
-                        if (mobile.length < 10) {
-                          return 'Enter a valid mobile number';
-                        }
-                        return null;
-                      },
+                      validator: AuthService.validateMobileNumber,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(

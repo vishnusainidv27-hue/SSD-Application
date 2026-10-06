@@ -662,6 +662,13 @@ mobile number.
   is deleted again (`deleteUserAccount` with the password just typed), so no
   half-made account is left. Customers created **before** this fix have a login
   but no profile: delete them from Users & logins and recreate them.
+- **Mobile numbers are exactly 10 digits, app-wide.** Every mobile field (login
+  screen, Create login, Add/Edit customer, Customer App alternate number) only
+  accepts digits, caps input at 10, and validates exactly 10. The alternate
+  number is optional but, if entered, must be 10 digits too. The rule lives in
+  `AuthService.validateMobileNumber` / `validateOptionalMobileNumber` (shared).
+  `AuthService.normalizeMobile` still keeps the last 10 digits, so existing data
+  is unaffected. Tests: `shared/ssd_shared/test/mobile_validation_test.dart`.
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

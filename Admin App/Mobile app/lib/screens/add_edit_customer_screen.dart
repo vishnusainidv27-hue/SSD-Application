@@ -37,7 +37,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   static const String _passwordChars =
       'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes (i, l, o, 0, 1)
 
-  late final Stream<List<PriceModel>> _prices = widget.pricingService.watchPrices();
+  late final Stream<List<PriceModel>> _prices =
+      widget.pricingService.watchPrices();
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -338,7 +339,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     }
   }
 
-  String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow milk' : 'Buffalo milk';
+  String _milkLabel(MilkType t) =>
+      t == MilkType.cow ? 'Cow milk' : 'Buffalo milk';
 
   String _quantityLabel(double litres) =>
       litres < 1 ? '${(litres * 1000).round()} ml' : '$litres L';
@@ -395,10 +397,12 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                 border: OutlineInputBorder(),
               ),
               items: [
-                for (final g in grades) DropdownMenuItem(value: g, child: Text(g)),
+                for (final g in grades)
+                  DropdownMenuItem(value: g, child: Text(g)),
               ],
               onChanged: enabled
-                  ? (v) => setState(() => _gradeChoice[type] = v ?? grades.first)
+                  ? (v) =>
+                      setState(() => _gradeChoice[type] = v ?? grades.first)
                   : null,
             ),
             const SizedBox(height: 12),
@@ -424,7 +428,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
             TextFormField(
               controller: _customQuantityControllers[type],
               enabled: enabled,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
@@ -434,7 +439,9 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
               ),
               validator: (v) {
                 final q = double.tryParse(v?.trim() ?? '');
-                return (q == null || q <= 0) ? 'Enter a quantity above 0' : null;
+                return (q == null || q <= 0)
+                    ? 'Enter a quantity above 0'
+                    : null;
               },
             ),
           ],
@@ -486,7 +493,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       textInputAction: TextInputAction.next,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
+                        LengthLimitingTextInputFormatter(
+                            AuthService.mobileNumberLength),
                       ],
                       decoration: InputDecoration(
                         labelText: 'Mobile number (login ID)',
@@ -495,14 +503,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         prefixIcon: const Icon(Icons.phone_outlined),
                         border: const OutlineInputBorder(),
                       ),
-                      validator: (v) {
-                        final mobile = v?.trim() ?? '';
-                        if (mobile.isEmpty) return 'Enter a mobile number';
-                        if (mobile.length < 10) {
-                          return 'Enter a valid mobile number';
-                        }
-                        return null;
-                      },
+                      validator: AuthService.validateMobileNumber,
                     ),
                     _gap(),
                     TextFormField(
@@ -512,8 +513,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       textInputAction: TextInputAction.next,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
+                        LengthLimitingTextInputFormatter(
+                            AuthService.mobileNumberLength),
                       ],
+                      validator: AuthService.validateOptionalMobileNumber,
                       decoration: const InputDecoration(
                         labelText: 'Alternate number (optional)',
                         prefixIcon: Icon(Icons.phone_forwarded_outlined),
@@ -649,7 +652,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                     StreamBuilder<List<DeliveryBoyModel>>(
                       stream: widget.firestoreService.watchDeliveryBoys(),
                       builder: (context, snapshot) {
-                        final boys = snapshot.data ?? const <DeliveryBoyModel>[];
+                        final boys =
+                            snapshot.data ?? const <DeliveryBoyModel>[];
                         // Firestore rules mean this list starts empty for one
                         // frame while the stream connects — if the currently
                         // assigned boy isn't in [boys] yet (still loading, or
@@ -657,7 +661,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         // add a placeholder item for their id so `initialValue`
                         // always matches exactly one item. Omitting this
                         // crashes DropdownButtonFormField on that first frame.
-                        final assignedMissing = _assignedDeliveryBoyId != null &&
+                        final assignedMissing = _assignedDeliveryBoyId !=
+                                null &&
                             !boys.any((b) => b.id == _assignedDeliveryBoyId);
                         return DropdownButtonFormField<String?>(
                           initialValue: _assignedDeliveryBoyId,
@@ -670,7 +675,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                             const DropdownMenuItem<String?>(
                                 value: null, child: Text('Unassigned')),
                             for (final b in boys)
-                              DropdownMenuItem(value: b.id, child: Text(b.name)),
+                              DropdownMenuItem(
+                                  value: b.id, child: Text(b.name)),
                             if (assignedMissing)
                               DropdownMenuItem(
                                 value: _assignedDeliveryBoyId,
@@ -680,7 +686,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                               ),
                           ],
                           onChanged: enabled
-                              ? (v) => setState(() => _assignedDeliveryBoyId = v)
+                              ? (v) =>
+                                  setState(() => _assignedDeliveryBoyId = v)
                               : null,
                         );
                       },
@@ -726,7 +733,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                                 child:
                                     CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : Text(_isEdit ? 'Save changes' : 'Create customer'),
+                            : Text(
+                                _isEdit ? 'Save changes' : 'Create customer'),
                       ),
                     ),
                   ],

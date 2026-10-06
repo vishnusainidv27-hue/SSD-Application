@@ -162,7 +162,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 ### 4.2.1 Login Credentials
 
-- Customer's mobile number (used as the login ID)
+- Customer's mobile number (used as the login ID), exactly 10 digits — the same rule applies to every mobile number in the apps
 
 - System-generated or Admin-typed password (shown to Admin to share with the customer). Passwords are set and changed only by Admin; customers have no in-app option to change their own password
 

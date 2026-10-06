@@ -22,15 +22,22 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _nameController = TextEditingController(text: widget.customer.name);
+  late final _nameController =
+      TextEditingController(text: widget.customer.name);
   late final _altMobileController =
       TextEditingController(text: widget.customer.alternateMobile);
-  late final _societyController = TextEditingController(text: widget.customer.societyName);
-  late final _blockController = TextEditingController(text: widget.customer.blockName);
-  late final _floorController = TextEditingController(text: widget.customer.floor);
-  late final _flatController = TextEditingController(text: widget.customer.flatNumber);
-  late final _landmarkController = TextEditingController(text: widget.customer.landmark);
-  late final _addressController = TextEditingController(text: widget.customer.finalAddress);
+  late final _societyController =
+      TextEditingController(text: widget.customer.societyName);
+  late final _blockController =
+      TextEditingController(text: widget.customer.blockName);
+  late final _floorController =
+      TextEditingController(text: widget.customer.floor);
+  late final _flatController =
+      TextEditingController(text: widget.customer.flatNumber);
+  late final _landmarkController =
+      TextEditingController(text: widget.customer.landmark);
+  late final _addressController =
+      TextEditingController(text: widget.customer.finalAddress);
 
   bool _saving = false;
   String? _error;
@@ -87,7 +94,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Could not save your changes. Check your connection and try again.';
+        _error =
+            'Could not save your changes. Check your connection and try again.';
       });
     }
   }
@@ -108,7 +116,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(child: CustomerAvatar(customer: widget.customer, radius: 48)),
+                    Center(
+                        child: CustomerAvatar(
+                            customer: widget.customer, radius: 48)),
                     const SizedBox(height: AppSpacing.lg),
                     TextFormField(
                       controller: _nameController,
@@ -118,7 +128,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         labelText: 'Full name',
                         prefixIcon: Icon(Icons.person_outline),
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter a name'
+                          : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextFormField(
@@ -127,8 +139,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       keyboardType: TextInputType.phone,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
+                        LengthLimitingTextInputFormatter(
+                            AuthService.mobileNumberLength),
                       ],
+                      validator: AuthService.validateOptionalMobileNumber,
                       decoration: const InputDecoration(
                         labelText: 'Alternate number (optional)',
                         prefixIcon: Icon(Icons.phone_forwarded_outlined),
@@ -143,8 +157,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         labelText: 'Society / Colony',
                         prefixIcon: Icon(Icons.apartment_outlined),
                       ),
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Enter the society or colony name' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter the society or colony name'
+                          : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Row(
@@ -154,7 +169,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             controller: _blockController,
                             enabled: !_saving,
                             textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(labelText: 'Block'),
+                            decoration:
+                                const InputDecoration(labelText: 'Block'),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
@@ -162,7 +178,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           child: TextFormField(
                             controller: _floorController,
                             enabled: !_saving,
-                            decoration: const InputDecoration(labelText: 'Floor'),
+                            decoration:
+                                const InputDecoration(labelText: 'Floor'),
                           ),
                         ),
                       ],
@@ -175,8 +192,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         labelText: 'Flat / House number',
                         prefixIcon: Icon(Icons.home_outlined),
                       ),
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Enter the flat or house number' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter the flat or house number'
+                          : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextFormField(
@@ -197,12 +215,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       textCapitalization: TextCapitalization.sentences,
                       decoration: InputDecoration(
                         labelText: 'Final address',
-                        helperText: 'Auto-built from the fields above — edit if needed.',
+                        helperText:
+                            'Auto-built from the fields above — edit if needed.',
                         suffixIcon: IconButton(
                           tooltip: 'Auto-fill from address fields',
                           icon: const Icon(Icons.auto_fix_high),
-                          onPressed:
-                              _saving ? null : () => setState(() => _addressController.text = _computeFinalAddress()),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() => _addressController.text =
+                                  _computeFinalAddress()),
                         ),
                       ),
                     ),
@@ -221,7 +242,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Text('Save changes'),
                       ),
