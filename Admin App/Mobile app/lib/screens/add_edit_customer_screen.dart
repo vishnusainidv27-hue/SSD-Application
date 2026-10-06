@@ -13,6 +13,14 @@ import 'map_picker_screen.dart';
 /// Admin form to onboard a new customer (login + profile + address + milk
 /// subscription) or, when [customer] is given, edit an existing one
 /// (Requirements §4.2, §4.3). Pops with `true` when something was saved.
+/// One milk line on a customer: a milk type delivered in one slot.
+typedef _Line = (MilkType, DeliverySlot);
+
+final List<_Line> _allLines = [
+  for (final slot in DeliverySlot.values)
+    for (final type in MilkType.values) (type, slot),
+];
+
 class AddEditCustomerScreen extends StatefulWidget {
   const AddEditCustomerScreen({
     super.key,
@@ -53,24 +61,21 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   final _landmarkController = TextEditingController();
   final _addressController = TextEditingController();
 
-  // Per milk type: whether subscribed, the dropdown choice, and a custom value.
-  final Map<MilkType, bool> _subscribed = {
-    for (final t in MilkType.values) t: false,
+  // Per milk line (milk type + slot): whether subscribed, the quantity choice,
+  // a custom value, and the price grade (Admin-only; see PriceModel.grade).
+  final Map<_Line, bool> _subscribed = {for (final l in _allLines) l: false};
+  final Map<_Line, double> _quantityChoice = {
+    for (final l in _allLines) l: 1.0
   };
-  final Map<MilkType, double> _quantityChoice = {
-    for (final t in MilkType.values) t: 1.0,
+  final Map<_Line, TextEditingController> _customQuantityControllers = {
+    for (final l in _allLines) l: TextEditingController(),
   };
-  final Map<MilkType, TextEditingController> _customQuantityControllers = {
-    for (final t in MilkType.values) t: TextEditingController(),
-  };
-  // Which price grade (Admin-only concept — never shown to the customer;
-  // see PriceModel.grade) this customer is billed at, per milk type.
-  final Map<MilkType, String> _gradeChoice = {
-    for (final t in MilkType.values) t: PriceModel.defaultGrade,
+  final Map<_Line, String> _gradeChoice = {
+    for (final l in _allLines) l: PriceModel.defaultGrade,
   };
 
   /// Existing subscriptions when editing, so frequency/start date are kept.
-  final Map<MilkType, SubscriptionModel> _existingSubscriptions = {};
+  final Map<_Line, SubscriptionModel> _existingSubscriptions = {};
 
   double? _latitude;
   double? _longitude;
@@ -85,9 +90,6 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   DateTime _startDate = DateUtils.dateOnly(DateTime.now());
   DateTime? _savedStartDate; // the start the customer already had, if editing
 
-  /// Morning (default), evening or both — applies to every milk type the
-  /// customer takes. 'both' means one delivery per slot each day.
-  String _timeSlot = SubscriptionModel.defaultTimeSlot;
   static const int _maxBackfillDays = 366;
 
   DateTime get _earliestStartDate => DateUtils.dateOnly(DateTime.now())
@@ -151,14 +153,14 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       if (!mounted) return;
       setState(() {
         for (final sub in subs) {
-          _existingSubscriptions[sub.milkType] = sub;
-          _subscribed[sub.milkType] = true;
-          _gradeChoice[sub.milkType] = sub.grade;
+          _existingSubscriptions[(sub.milkType, sub.slot)] = sub;
+          _subscribed[(sub.milkType, sub.slot)] = true;
+          _gradeChoice[(sub.milkType, sub.slot)] = sub.grade;
           if (_quantityPresets.contains(sub.quantityLitres)) {
-            _quantityChoice[sub.milkType] = sub.quantityLitres;
+            _quantityChoice[(sub.milkType, sub.slot)] = sub.quantityLitres;
           } else {
-            _quantityChoice[sub.milkType] = _customQuantity;
-            _customQuantityControllers[sub.milkType]!.text =
+            _quantityChoice[(sub.milkType, sub.slot)] = _customQuantity;
+            _customQuantityControllers[(sub.milkType, sub.slot)]!.text =
                 sub.quantityLitres.toString();
           }
         }
@@ -167,7 +169,6 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
               .map((sub) => sub.startDate)
               .reduce((a, b) => a.isBefore(b) ? a : b);
           _startDate = _savedStartDate!;
-          _timeSlot = subs.first.timeSlot;
         }
         _loadingExisting = false;
       });
@@ -218,25 +219,25 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     });
   }
 
-  double? _quantityFor(MilkType type) {
-    final choice = _quantityChoice[type]!;
+  double? _quantityFor(_Line line) {
+    final choice = _quantityChoice[line]!;
     if (choice != _customQuantity) return choice;
-    return double.tryParse(_customQuantityControllers[type]!.text.trim());
+    return double.tryParse(_customQuantityControllers[line]!.text.trim());
   }
 
   List<SubscriptionModel> _buildSubscriptions(String customerId) {
     return [
-      for (final type in MilkType.values)
-        if (_subscribed[type]!)
+      for (final line in _allLines)
+        if (_subscribed[line]!)
           SubscriptionModel(
-            id: '${customerId}_${type.name}',
+            id: SubscriptionModel.idFor(customerId, line.$1, line.$2),
             customerId: customerId,
-            milkType: type,
-            grade: _gradeChoice[type]!,
-            quantityLitres: _quantityFor(type)!,
-            frequency: _existingSubscriptions[type]?.frequency ?? 'daily',
+            milkType: line.$1,
+            grade: _gradeChoice[line]!,
+            quantityLitres: _quantityFor(line)!,
+            frequency: _existingSubscriptions[line]?.frequency ?? 'daily',
             startDate: _startDate,
-            timeSlot: _timeSlot,
+            timeSlot: line.$2.name,
           ),
     ];
   }
@@ -301,7 +302,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         latitude: _latitude,
         longitude: _longitude,
         assignedDeliveryBoyId: _assignedDeliveryBoyId,
-        milkTypes: [for (final s in subscriptions) s.milkType],
+        milkTypes: {for (final s in subscriptions) s.milkType}.toList(),
         active: widget.customer?.active ?? true,
       );
 
@@ -315,7 +316,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       // created from that date up to today (idempotent: existing rows, and
       // any marks already made, are left alone).
       final today = DateUtils.dateOnly(DateTime.now());
-      final startChanged = _savedStartDate == null || _startDate != _savedStartDate;
+      final startChanged =
+          _savedStartDate == null || _startDate != _savedStartDate;
       if (startChanged &&
           !_startDate.isAfter(today) &&
           customer.assignedDeliveryBoyId != null) {
@@ -434,13 +436,14 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     return grades.isEmpty ? [PriceModel.defaultGrade] : grades;
   }
 
-  Widget _milkSection(MilkType type, List<String> grades) {
+  Widget _milkSection(MilkType type, DeliverySlot slot, List<String> grades) {
+    final key = (type, slot);
     final enabled = !_loading && !_loadingExisting;
     // The dropdown's value must be one of `grades`; if the previously chosen
     // one somehow isn't (e.g. still loading), fall back to the first so it
     // never crashes with a missing DropdownMenuItem.
     final gradeValue =
-        grades.contains(_gradeChoice[type]) ? _gradeChoice[type] : grades.first;
+        grades.contains(_gradeChoice[key]) ? _gradeChoice[key] : grades.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -448,12 +451,12 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(_milkLabel(type)),
-          value: _subscribed[type],
+          value: _subscribed[key],
           onChanged: enabled
-              ? (v) => setState(() => _subscribed[type] = v ?? false)
+              ? (v) => setState(() => _subscribed[key] = v ?? false)
               : null,
         ),
-        if (_subscribed[type]!) ...[
+        if (_subscribed[key]!) ...[
           if (grades.length > 1) ...[
             DropdownButtonFormField<String>(
               initialValue: gradeValue,
@@ -467,14 +470,13 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                   DropdownMenuItem(value: g, child: Text(g)),
               ],
               onChanged: enabled
-                  ? (v) =>
-                      setState(() => _gradeChoice[type] = v ?? grades.first)
+                  ? (v) => setState(() => _gradeChoice[key] = v ?? grades.first)
                   : null,
             ),
             const SizedBox(height: 12),
           ],
           DropdownButtonFormField<double>(
-            initialValue: _quantityChoice[type],
+            initialValue: _quantityChoice[key],
             decoration: const InputDecoration(
               labelText: 'Quantity per day',
               border: OutlineInputBorder(),
@@ -486,13 +488,13 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                   value: _customQuantity, child: Text('Custom…')),
             ],
             onChanged: enabled
-                ? (v) => setState(() => _quantityChoice[type] = v ?? 1.0)
+                ? (v) => setState(() => _quantityChoice[key] = v ?? 1.0)
                 : null,
           ),
-          if (_quantityChoice[type] == _customQuantity) ...[
+          if (_quantityChoice[key] == _customQuantity) ...[
             const SizedBox(height: 12),
             TextFormField(
-              controller: _customQuantityControllers[type],
+              controller: _customQuantityControllers[key],
               enabled: enabled,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
@@ -759,29 +761,6 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       },
                     ),
                     _sectionTitle('Milk subscription'),
-                    Text('Delivery time',
-                        style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: AppSpacing.xs),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                            value: SubscriptionModel.morning,
-                            label: Text('Morning'),
-                            icon: Icon(Icons.wb_sunny_outlined)),
-                        ButtonSegment(
-                            value: SubscriptionModel.evening,
-                            label: Text('Evening'),
-                            icon: Icon(Icons.nights_stay_outlined)),
-                        ButtonSegment(
-                            value: SubscriptionModel.both,
-                            label: Text('Both')),
-                      ],
-                      selected: {_timeSlot},
-                      onSelectionChanged: enabled
-                          ? (choice) => setState(() => _timeSlot = choice.first)
-                          : null,
-                    ),
-                    _gap(),
                     OutlinedButton.icon(
                       onPressed: enabled ? _pickStartDate : null,
                       icon: const Icon(Icons.event_outlined),
@@ -796,8 +775,21 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final type in MilkType.values)
-                              _milkSection(type, _gradesFor(type, prices)),
+                            for (final slot in DeliverySlot.values) ...[
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 8, bottom: 4),
+                                child: Text('${slot.label} delivery',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w700)),
+                              ),
+                              for (final type in MilkType.values)
+                                _milkSection(
+                                    type, slot, _gradesFor(type, prices)),
+                            ],
                           ],
                         );
                       },

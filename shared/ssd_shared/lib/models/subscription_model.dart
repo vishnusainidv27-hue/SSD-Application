@@ -24,20 +24,23 @@ class SubscriptionModel {
   final DateTime startDate;
   final bool active;
 
-  /// 'morning' (default), 'evening' or 'both'. See [DeliverySlot].
+  /// The slot this milk type is delivered in: 'morning' (default) or
+  /// 'evening'. A customer can have one subscription per milk type per slot,
+  /// e.g. cow in the morning and buffalo in the evening, each with its own
+  /// quantity. See [DeliverySlot].
   final String timeSlot;
 
-  static const String morning = 'morning';
-  static const String evening = 'evening';
-  static const String both = 'both';
-  static const String defaultTimeSlot = morning;
+  static const String defaultTimeSlot = 'morning';
 
-  /// The delivery slots this subscription produces each day.
-  List<DeliverySlot> get deliverySlots => switch (timeSlot) {
-        evening => const [DeliverySlot.evening],
-        both => const [DeliverySlot.morning, DeliverySlot.evening],
-        _ => const [DeliverySlot.morning],
-      };
+  DeliverySlot get slot => DeliverySlot.fromName(timeSlot);
+
+  /// Deterministic id: `<customerId>_<milkType>` for morning (unchanged from
+  /// before time slots, so existing subscriptions still match), with an
+  /// `_evening` suffix for evening.
+  static String idFor(String customerId, MilkType milkType, DeliverySlot slot) {
+    final base = '${customerId}_${milkType.name}';
+    return slot == DeliverySlot.morning ? base : '${base}_evening';
+  }
 
   SubscriptionModel({
     required this.id,

@@ -5,6 +5,7 @@ import '../models/customer_model.dart';
 import '../models/delivery_boy_model.dart';
 import '../models/delivery_exception_model.dart';
 import '../models/delivery_model.dart';
+import '../models/delivery_slot.dart';
 import '../models/notification_model.dart';
 import '../models/payment_model.dart';
 import '../models/price_model.dart';
@@ -107,28 +108,30 @@ class FirestoreService {
       'createdAt': FieldValue.serverTimestamp(),
     });
     for (final sub in subscriptions) {
-      batch.set(_subscriptionRef(customer.id, sub.milkType), sub.toMap());
+      batch.set(_db.collection(_subscriptions).doc(sub.id), sub.toMap());
     }
     return batch.commit();
   }
 
-  /// Updates the customer profile and syncs subscriptions: types in
-  /// [subscriptions] are written, previously-saved types not in it are removed.
-  /// The name is also mirrored to `users/{id}` so both docs stay consistent.
+  /// Updates the customer profile and syncs subscriptions: each subscription
+  /// in [subscriptions] is written, and any saved subscription (milk type +
+  /// slot) that is no longer in the list is removed. The name is also mirrored
+  /// to `users/{id}` so both docs stay consistent.
   Future<void> updateCustomer(
     CustomerModel customer,
     List<SubscriptionModel> subscriptions,
   ) async {
-    final keep = {for (final s in subscriptions) s.milkType};
+    final keep = {for (final s in subscriptions) s.id};
+    final saved = await getSubscriptions(customer.id);
     final batch = _db.batch();
     batch.update(_db.collection(_customers).doc(customer.id), customer.toMap());
     batch.update(
         _db.collection(_users).doc(customer.id), {'name': customer.name});
     for (final sub in subscriptions) {
-      batch.set(_subscriptionRef(customer.id, sub.milkType), sub.toMap());
+      batch.set(_db.collection(_subscriptions).doc(sub.id), sub.toMap());
     }
-    for (final type in MilkType.values.where((t) => !keep.contains(t))) {
-      batch.delete(_subscriptionRef(customer.id, type));
+    for (final old in saved.where((s) => !keep.contains(s.id))) {
+      batch.delete(_db.collection(_subscriptions).doc(old.id));
     }
     await batch.commit();
   }
@@ -192,7 +195,10 @@ class FirestoreService {
     batch.delete(_db.collection(_users).doc(uid));
     batch.delete(_db.collection(_customers).doc(uid));
     for (final type in MilkType.values) {
-      batch.delete(_subscriptionRef(uid, type));
+      for (final slot in DeliverySlot.values) {
+        batch.delete(_db.collection(_subscriptions)
+            .doc(SubscriptionModel.idFor(uid, type, slot)));
+      }
     }
     return batch.commit();
   }
@@ -576,9 +582,4 @@ class FirestoreService {
     return [for (final doc in snap.docs) BillModel.fromFirestore(doc)];
   }
 
-  /// Deterministic id (`<customerId>_<milkType>`) so re-saving a subscription
-  /// overwrites rather than duplicates it.
-  DocumentReference<Map<String, dynamic>> _subscriptionRef(
-          String customerId, MilkType type) =>
-      _db.collection(_subscriptions).doc('${customerId}_${type.name}');
 }

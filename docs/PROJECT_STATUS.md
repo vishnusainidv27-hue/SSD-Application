@@ -695,27 +695,33 @@ mobile number.
   - Tests: `shared/ssd_shared/test/backdated_start_test.dart` (3 — one row per
     day at the correct rate across a price change, idempotent with existing
     marks, no delivery boy → no rows).
-- **Delivery time: Morning / Evening / Both, app-wide (default Morning).**
-  - Admin sets it on Add/Edit customer (one choice, applied to every milk type).
-    Stored as `timeSlot` on each subscription: 'morning' (default), 'evening' or
-    'both'. Records written before this feature read back as morning.
-  - `DeliverySlot` (shared). Each `deliveries` row has a `timeSlot`. **Morning
-    keeps the original document id** (no suffix), so existing rows and marks
-    still match. Evening rows get a `_evening` suffix, so a 'both' customer has
-    two rows per day.
-  - **Every place that marks a delivery must pass the row's `timeSlot`.** The
-    id is built from it, so a mark without it lands on the morning row. Fixed
-    in Admin tracking and both Delivery Boy mark buttons. Covered by a test
-    (`delivery_slot_test.dart`: marking evening leaves morning untouched).
+- **Delivery slots: Morning (default) / Evening, chosen per milk line, app-wide.**
+  - A customer's milk is set as **lines**: one subscription per milk type per
+    slot, each with its own quantity. Example: cow 1 L in the morning and
+    buffalo 0.5 L in the evening, or both milk types in the morning only. Admin
+    sets this on Add/Edit customer, under a Morning delivery and an Evening
+    delivery section, each with Cow / Buffalo, grade and quantity.
+  - There is no "Both" option and no quantity splitting. Each line is delivered
+    at the quantity chosen for it, so the billing question from the earlier
+    "both" design no longer arises.
+  - Stored as `timeSlot` ('morning' or 'evening') on each subscription. Morning
+    keeps the original subscription id (`<customerId>_<milkType>`), and evening
+    adds `_evening`, so existing data still matches. Records written before this
+    feature read back as morning.
+  - Each `deliveries` row has a `timeSlot` and the same id scheme. **Every place
+    that marks a delivery must pass the row's `timeSlot`**, or the mark lands on
+    the morning row. Fixed in Admin tracking and both Delivery Boy mark buttons,
+    and covered by `shared/ssd_shared/test/delivery_slot_test.dart`.
   - Shown on Admin tracking, the Delivery Boy list, the Customer dashboard
     ("Cow: 1 L (Morning)") and delivery history.
-  - **Open decision (needs the user):** for 'both', each slot currently delivers
-    the **full quantity**, so 1 L on 'both' is 2 L a day and is billed as 2 L.
-    The alternative is to split the quantity between the two slots (1 L total,
-    e.g. 0.5 L each). One line in `plannedDeliveriesForDate` changes this.
+  - **Open:** a quantity change or skip request from a customer (Phase 5) is
+    still per milk type, so with a cow line in each slot it applies to both.
+    Changing that to a per-slot request would need the request screen and the
+    approval queue to pick a slot.
   - Not built: an Admin filter by slot on Delivery tracking, and a slot filter
     on the Delivery Boy list (the slot is shown on each row, so this is optional).
-  - Tests: `shared/ssd_shared/test/delivery_slot_test.dart` (7).
+  - Tests: `delivery_slot_test.dart` (7, incl. two lines with different slots and
+    quantities planned correctly, and the evening mark not touching the morning row).
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

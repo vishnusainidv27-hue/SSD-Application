@@ -1,7 +1,8 @@
 /// When in the day a milk delivery happens: morning or evening.
 ///
-/// A subscription's `timeSlot` is one of 'morning', 'evening' or 'both' (see
-/// [SubscriptionModel.timeSlot]); 'both' means two deliveries a day. Morning is
+/// Each subscription (one milk type) has one slot, stored as its `timeSlot`
+/// ('morning' or 'evening', see [SubscriptionModel.timeSlot]). A customer can
+/// have several, e.g. cow in the morning and buffalo in the evening. Morning is
 /// the default everywhere, including for records written before this existed.
 enum DeliverySlot {
   morning,

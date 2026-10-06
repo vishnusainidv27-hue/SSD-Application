@@ -5,11 +5,14 @@ import 'package:ssd_shared/ssd_shared.dart';
 void main() {
   final day = DateTime(2026, 9, 25);
 
-  SubscriptionModel sub(String timeSlot) => SubscriptionModel(
-        id: 'c1_cow',
+  SubscriptionModel sub(String timeSlot,
+          {MilkType milkType = MilkType.cow, double qty = 1}) =>
+      SubscriptionModel(
+        id: SubscriptionModel.idFor(
+            'c1', milkType, DeliverySlot.fromName(timeSlot)),
         customerId: 'c1',
-        milkType: MilkType.cow,
-        quantityLitres: 1,
+        milkType: milkType,
+        quantityLitres: qty,
         frequency: 'daily',
         startDate: DateTime(2026, 1, 1),
         timeSlot: timeSlot,
@@ -17,14 +20,15 @@ void main() {
 
   group('subscription time slot', () {
     test('defaults to morning when not chosen', () {
-      expect(sub(SubscriptionModel.defaultTimeSlot).deliverySlots,
-          [DeliverySlot.morning]);
+      expect(sub(SubscriptionModel.defaultTimeSlot).slot, DeliverySlot.morning);
     });
 
-    test('evening and both map to the right slots', () {
-      expect(sub('evening').deliverySlots, [DeliverySlot.evening]);
-      expect(sub('both').deliverySlots,
-          [DeliverySlot.morning, DeliverySlot.evening]);
+    test('evening maps to the evening slot, with its own id', () {
+      expect(sub('evening').slot, DeliverySlot.evening);
+      expect(SubscriptionModel.idFor('c1', MilkType.cow, DeliverySlot.morning),
+          'c1_cow');
+      expect(SubscriptionModel.idFor('c1', MilkType.cow, DeliverySlot.evening),
+          'c1_cow_evening');
     });
 
     test('a record written before time slots reads back as morning', () async {
@@ -43,15 +47,19 @@ void main() {
   });
 
   group('plannedDeliveriesForDate with time slots', () {
-    test('a both subscription gives one planned delivery per slot', () {
+    test('each subscription is planned in its own slot at its own quantity', () {
       final plan = plannedDeliveriesForDate(
-        subscriptions: [sub('both')],
+        subscriptions: [
+          sub('morning', milkType: MilkType.cow, qty: 1),
+          sub('evening', milkType: MilkType.buffalo, qty: 0.5),
+        ],
         exceptions: const [],
         date: day,
       );
-      expect(plan.map((p) => p.slot),
-          [DeliverySlot.morning, DeliverySlot.evening]);
-      expect(plan.every((p) => p.quantityLitres == 1), isTrue);
+      expect(plan.map((p) => (p.milkType, p.slot, p.quantityLitres)).toList(), [
+        (MilkType.cow, DeliverySlot.morning, 1.0),
+        (MilkType.buffalo, DeliverySlot.evening, 0.5),
+      ]);
     });
   });
 
@@ -66,7 +74,7 @@ void main() {
     });
   });
 
-  group('planning a both-slot customer', () {
+  group('planning a customer with a morning and an evening subscription', () {
     late FakeFirebaseFirestore db;
     late DeliveryPlanningService planner;
 
@@ -98,7 +106,9 @@ void main() {
       );
       await db.collection('customers').doc('c1').set(c.toMap());
       await db.collection('subscriptions').doc('c1_cow').set(
-          sub('both').toMap());
+          sub('morning').toMap());
+      await db.collection('subscriptions').doc('c1_cow_evening').set(
+          sub('evening').toMap());
     });
 
     test('creates a morning and an evening row for the same day', () async {

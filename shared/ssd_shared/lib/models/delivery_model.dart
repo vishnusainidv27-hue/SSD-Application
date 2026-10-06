@@ -49,7 +49,8 @@ class DeliveryModel {
   })  : date = PriceModel.dateOnly(date),
         id = idFor(customerId, date, milkType, timeSlot);
 
-  /// Morning or evening. A customer on 'both' has two rows a day, one per slot.
+  /// Morning or evening. A customer with a morning and an evening milk line has
+  /// one row per line per slot each day.
   /// Callers that re-mark an existing row must pass its [timeSlot], or the
   /// mark lands on the wrong (morning) row.
   final DeliverySlot timeSlot;

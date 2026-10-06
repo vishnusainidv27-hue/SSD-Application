@@ -202,7 +202,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Advance date-wise exceptions: Admin can mark specific upcoming dates as “no delivery” or “different quantity” directly while creating or later editing the customer (a simple calendar picker with multi-select)
 
-- Delivery time: Morning (default), Evening, or Both. 'Both' gives one delivery per slot each day, each for the full quantity (see PROJECT_STATUS open decision). Shown to Customer, Delivery Boy and Admin
+- Delivery slots: each milk line is delivered in the Morning (default) or the Evening, and the customer can take both milk types in the same slot or split them across the two. Each line has its own quantity. Shown to Customer, Delivery Boy and Admin
 
 - Assign a default Delivery Boy / route to this customer
 
