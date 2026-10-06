@@ -13,9 +13,14 @@ class CreateLoginScreen extends StatefulWidget {
     super.key,
     required this.authService,
     this.initialRole,
+    this.firestoreService,
   });
 
   final AuthService authService;
+
+  /// Used to write a customer's profile so they appear in the Customers list.
+  /// Defaults to the app-wide Firestore instance.
+  final FirestoreService? firestoreService;
 
   /// Role preselected in the form (e.g. 'deliveryBoy' from Delivery boys).
   final String? initialRole;
@@ -59,12 +64,15 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
     final mobile = AuthService.normalizeMobile(_mobileController.text.trim());
     final password = _passwordController.text;
     try {
-      await widget.authService.createUserAccount(
+      final uid = await widget.authService.createUserAccount(
         mobile: mobile,
         password: password,
         name: name,
         role: _role,
       );
+      if (_role == 'customer') {
+        await _createCustomerProfile(uid, name, mobile, password);
+      }
       if (!mounted) return;
       _formKey.currentState?.reset();
       _nameController.clear();
@@ -94,6 +102,41 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
       _fail('Enter a valid 10-digit mobile number.');
     } catch (_) {
       _fail('Something went wrong. Please try again.');
+    }
+  }
+
+  /// A customer needs a `customers` document to appear in the Customers list
+  /// and be editable there. Address and milk type are filled in later through
+  /// Edit, so this creates the profile with those fields blank. If the profile
+  /// can't be written, the new login is removed again so no half-made account
+  /// is left behind.
+  Future<void> _createCustomerProfile(
+      String uid, String name, String mobile, String password) async {
+    final firestore = widget.firestoreService ?? FirestoreService();
+    try {
+      await firestore.createCustomer(
+        CustomerModel(
+          id: uid,
+          name: name,
+          mobile: mobile,
+          societyName: '',
+          blockName: '',
+          floor: '',
+          flatNumber: '',
+          landmark: '',
+          finalAddress: '',
+        ),
+        const [],
+      );
+    } catch (_) {
+      try {
+        await widget.authService.deleteUserAccount(
+          mobile: mobile,
+          password: password,
+          deleteProfile: (_) async {},
+        );
+      } catch (_) {}
+      rethrow;
     }
   }
 

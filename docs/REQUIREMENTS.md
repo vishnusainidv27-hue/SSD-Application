@@ -308,6 +308,8 @@ other grades of the *same* milk type.
 
 - Admin's Delivery boys screen lists every delivery boy and lets Admin edit the name, reset the password, deactivate or reactivate the login, and delete the login (same rule as §4.3: the current password is required, and history is kept). The mobile number cannot be edited, because it is the login id; to change it, delete and recreate the login
 
+- A customer created through Create login gets a customer profile with blank address and no milk type, so they appear in the Customers list and can be completed with Edit (address, map pin, milk type). Use Add customer to set these up in one go
+
 - Delivery boy logins are created through the same screen/flow as customer logins, so the same copy/share credentials step described in § 4.2.1 applies: after creation Admin gets the mobile number and password with Copy and Share buttons and a pre-filled message to send to the delivery boy. As with customers, passwords are set and changed only by Admin
 
 - Assign or reassign customers to a delivery boy

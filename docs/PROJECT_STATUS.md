@@ -653,6 +653,15 @@ mobile number.
   - Tests: `shared/ssd_shared/test/user_deletion_test.dart` now also covers
     rename (trims, keeps role and mobile) and activate/deactivate (5 tests in
     total for this feature).
+- **Fix: customers created via Create login were invisible.** Create login wrote
+  only a `users` doc, but the Customers list reads `customers`, so a customer
+  created there never appeared and had no Edit. Create login now also writes a
+  `customers` profile (name, mobile, blank address, no milk type) when the role
+  is customer, so the customer shows in Customers and can be completed with
+  Edit (address, map pin, milk type). If that profile write fails, the new login
+  is deleted again (`deleteUserAccount` with the password just typed), so no
+  half-made account is left. Customers created **before** this fix have a login
+  but no profile: delete them from Users & logins and recreate them.
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned
