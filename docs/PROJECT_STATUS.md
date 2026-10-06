@@ -636,6 +636,23 @@ mobile number.
   test; it was not run on a device yet.
 - Verified: `ssd_shared` (63 tests), Admin Mobile (10 tests) pass;
   `flutter analyze` clean for ssd_shared, Admin Mobile and Admin Web.
+- **Follow-up (same branch): Delivery boys screen.** Delivery boys were only
+  visible inside Users & logins and the customer form dropdown, with no way to
+  edit or remove them. New **Delivery boys** screen (Admin home → Customers &
+  delivery, and the Admin Web nav rail) lists every boy with: Edit name
+  (`FirestoreService.updateUserName`), Reset password (same dialog and
+  copy/share step as customers), Deactivate / Reactivate
+  (`FirestoreService.setUserActive`, which blocks sign-in via `isActiveUser()`),
+  Delete login (same flow as above), and an **Add delivery boy** button that
+  opens Create login with the role preset (`CreateLoginScreen.initialRole`).
+  `reset_password_dialog.dart` now takes a name and mobile rather than a
+  `CustomerModel`, so both screens share it.
+  - **Mobile number is not editable.** It is the login id and is baked into the
+    Firebase Auth address, so a changed number means a new account (delete, then
+    recreate). Edit-name covers the display name.
+  - Tests: `shared/ssd_shared/test/user_deletion_test.dart` now also covers
+    rename (trims, keeps role and mobile) and activate/deactivate (5 tests in
+    total for this feature).
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

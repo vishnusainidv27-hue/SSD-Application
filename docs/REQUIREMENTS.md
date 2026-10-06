@@ -304,7 +304,9 @@ other grades of the *same* milk type.
 
 ## 4.8 Delivery Boy Management
 
-- Create/edit/deactivate delivery boy accounts (name, mobile, password, assigned societies/routes, and a profile photo — photo upload is deferred: it needs Cloud Storage, which is not enabled on the Spark plan; on hold pending a future Blaze-plan decision, see § 2.4)
+- Create/edit/deactivate/delete delivery boy accounts (name, mobile, password, assigned societies/routes, and a profile photo — photo upload is deferred: it needs Cloud Storage, which is not enabled on the Spark plan; on hold pending a future Blaze-plan decision, see § 2.4)
+
+- Admin's Delivery boys screen lists every delivery boy and lets Admin edit the name, reset the password, deactivate or reactivate the login, and delete the login (same rule as §4.3: the current password is required, and history is kept). The mobile number cannot be edited, because it is the login id; to change it, delete and recreate the login
 
 - Delivery boy logins are created through the same screen/flow as customer logins, so the same copy/share credentials step described in § 4.2.1 applies: after creation Admin gets the mobile number and password with Copy and Share buttons and a pre-filled message to send to the delivery boy. As with customers, passwords are set and changed only by Admin
 

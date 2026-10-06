@@ -1,6 +1,7 @@
 import 'package:admin_mobile_app/screens/approval_queue_screen.dart';
 import 'package:admin_mobile_app/screens/create_login_screen.dart';
 import 'package:admin_mobile_app/screens/customer_list_screen.dart';
+import 'package:admin_mobile_app/screens/delivery_boys_screen.dart';
 import 'package:admin_mobile_app/screens/delivery_tracking_screen.dart';
 import 'package:admin_mobile_app/screens/price_list_screen.dart';
 import 'package:admin_mobile_app/screens/reports/reports_screen.dart';
@@ -80,6 +81,14 @@ class _AdminWebHomeScreenState extends State<AdminWebHomeScreen> {
       icon: Icons.person_add_alt_1,
       label: 'Create login',
       builder: (_) => CreateLoginScreen(authService: widget.authService),
+    ),
+    (
+      icon: Icons.delivery_dining_outlined,
+      label: 'Delivery boys',
+      builder: (_) => DeliveryBoysScreen(
+        authService: widget.authService,
+        firestoreService: _firestoreService,
+      ),
     ),
     (
       icon: Icons.manage_accounts_outlined,

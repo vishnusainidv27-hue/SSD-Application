@@ -9,9 +9,16 @@ import '../widgets/credentials_share_dialog.dart';
 /// customer, delivery boy or another admin. Uses [AuthService.createUserAccount],
 /// which leaves the Admin's own session untouched.
 class CreateLoginScreen extends StatefulWidget {
-  const CreateLoginScreen({super.key, required this.authService});
+  const CreateLoginScreen({
+    super.key,
+    required this.authService,
+    this.initialRole,
+  });
 
   final AuthService authService;
+
+  /// Role preselected in the form (e.g. 'deliveryBoy' from Delivery boys).
+  final String? initialRole;
 
   @override
   State<CreateLoginScreen> createState() => _CreateLoginScreenState();
@@ -26,7 +33,7 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
   final _mobileController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  String _role = _roles.first;
+  late String _role = widget.initialRole ?? _roles.first;
   bool _loading = false;
   bool _obscurePassword = true;
   String? _error;
@@ -65,7 +72,7 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
       _passwordController.clear();
       setState(() {
         _loading = false;
-        _role = _roles.first;
+        _role = widget.initialRole ?? _roles.first;
       });
       // The password is never stored, so this is Admin's one chance to send it
       // to the user and keep a record in their own sent messages.

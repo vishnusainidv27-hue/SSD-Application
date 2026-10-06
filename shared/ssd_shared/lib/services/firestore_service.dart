@@ -170,6 +170,18 @@ class FirestoreService {
     });
   }
 
+  /// Admin-only. Changes a login's display name in `users/{uid}`. The mobile
+  /// number is not editable here: it is the login id and is baked into the
+  /// Firebase Auth address, so changing it means recreating the account.
+  Future<void> updateUserName(String uid, String name) =>
+      _db.collection(_users).doc(uid).update({'name': name.trim()});
+
+  /// Admin-only. Activates / deactivates any login by writing `users/{uid}`
+  /// (the field that blocks sign-in via the Firestore rules). For customers
+  /// use [setCustomerActive], which also updates `customers/{uid}`.
+  Future<void> setUserActive(String uid, bool active) =>
+      _db.collection(_users).doc(uid).update({'active': active});
+
   /// Admin-only. Removes everything that identifies a user in the app: their
   /// `users` profile, `customers` profile and `subscriptions` (both milk
   /// types), in one batch. Delivery, bill and payment history is deliberately

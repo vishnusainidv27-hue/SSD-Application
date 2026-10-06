@@ -98,7 +98,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final newPassword = await showResetPasswordDialog(
       context,
       authService: widget.authService,
-      customer: customer,
+      name: customer.name,
+      mobile: customer.mobile,
     );
     if (newPassword == null || !mounted) return;
     await showCredentialsShareDialog(

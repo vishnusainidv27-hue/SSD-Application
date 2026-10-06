@@ -44,6 +44,35 @@ void main() {
     });
   });
 
+  group('FirestoreService.updateUserName / setUserActive', () {
+    test('renames and trims the name, leaving role and mobile alone', () async {
+      final db = FakeFirebaseFirestore();
+      final service = FirestoreService(firestore: db);
+      await db.collection('users').doc('b1').set({
+        'name': 'Ravi', 'mobile': '9000000009', 'role': 'deliveryBoy', 'active': true,
+      });
+
+      await service.updateUserName('b1', '  Ravi Kumar ');
+
+      final doc = (await db.collection('users').doc('b1').get()).data()!;
+      expect(doc['name'], 'Ravi Kumar');
+      expect(doc['role'], 'deliveryBoy');
+      expect(doc['mobile'], '9000000009');
+    });
+
+    test('deactivates and reactivates a login', () async {
+      final db = FakeFirebaseFirestore();
+      final service = FirestoreService(firestore: db);
+      await db.collection('users').doc('b1').set({'name': 'Ravi', 'role': 'deliveryBoy', 'active': true});
+
+      await service.setUserActive('b1', false);
+      expect((await db.collection('users').doc('b1').get()).data()!['active'], isFalse);
+
+      await service.setUserActive('b1', true);
+      expect((await db.collection('users').doc('b1').get()).data()!['active'], isTrue);
+    });
+  });
+
   group('FirestoreService.watchAllUsers', () {
     test('lists every role, sorted by name, with active status', () async {
       final db = FakeFirebaseFirestore();

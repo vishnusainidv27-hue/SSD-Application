@@ -4,6 +4,7 @@ import 'package:ssd_shared/ssd_shared.dart';
 import 'approval_queue_screen.dart';
 import 'create_login_screen.dart';
 import 'customer_list_screen.dart';
+import 'delivery_boys_screen.dart';
 import 'delivery_tracking_screen.dart';
 import 'price_list_screen.dart';
 import 'reports/reports_screen.dart';
@@ -62,6 +63,18 @@ class AdminHomeScreen extends StatelessWidget {
                   authService: authService,
                   firestoreService: FirestoreService(),
                   pricingService: PricingService(),
+                ),
+              ),
+            ),
+            _ActionTile(
+              icon: Icons.delivery_dining_outlined,
+              title: 'Delivery boys',
+              subtitle: 'Edit, reset, delete',
+              onTap: () => _open(
+                context,
+                (_) => DeliveryBoysScreen(
+                  authService: authService,
+                  firestoreService: FirestoreService(),
                 ),
               ),
             ),
