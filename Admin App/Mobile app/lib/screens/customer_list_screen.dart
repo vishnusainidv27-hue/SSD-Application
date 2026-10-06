@@ -3,6 +3,7 @@ import 'package:ssd_shared/ssd_shared.dart';
 
 import '../utils/customer_filter.dart';
 import '../widgets/credentials_share_dialog.dart';
+import '../widgets/delete_user_dialog.dart';
 import '../widgets/reset_password_dialog.dart';
 import 'add_edit_customer_screen.dart';
 import 'bill_generation_screen.dart';
@@ -31,7 +32,7 @@ class CustomerListScreen extends StatefulWidget {
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-enum _CustomerAction { edit, calendar, bill, resetPassword, toggleActive }
+enum _CustomerAction { edit, calendar, bill, resetPassword, toggleActive, delete }
 
 class _CustomerListScreenState extends State<CustomerListScreen> {
   final _searchController = TextEditingController();
@@ -143,6 +144,17 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     }
   }
 
+  Future<void> _delete(CustomerModel customer) async {
+    final deleted = await showDeleteUserDialog(
+      context,
+      authService: widget.authService,
+      firestoreService: widget.firestoreService,
+      name: customer.name,
+      mobile: customer.mobile,
+    );
+    if (deleted == true) _snack('${customer.name} deleted.');
+  }
+
   String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
 
   Widget _filters(List<String> societies) {
@@ -239,6 +251,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                   _resetPassword(c);
                 case _CustomerAction.toggleActive:
                   _toggleActive(c);
+                case _CustomerAction.delete:
+                  _delete(c);
               }
             },
             itemBuilder: (_) => [
@@ -256,6 +270,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                 value: _CustomerAction.toggleActive,
                 child: Text(c.active ? 'Deactivate' : 'Reactivate'),
               ),
+              const PopupMenuItem(
+                  value: _CustomerAction.delete, child: Text('Delete login')),
             ],
           ),
         ],

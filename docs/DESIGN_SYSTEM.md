@@ -89,7 +89,10 @@ per-screen** unless there's a specific reason:
   border when focused.
 - **Divider** — subtle, 24px of vertical space around it by default.
 - **SnackBar** — floating, solid navy background, white text, rounded.
-- **Dialog** — `surfaceCream` background, 20px rounded corners.
+- **Dialog** — `surfaceCream` background, 20px rounded corners. A
+  **destructive** confirm (e.g. deleting a login — `delete_user_dialog.dart`)
+  uses a `FilledButton` with `colorScheme.error` / `onError` as its colors, and
+  names exactly what is removed and what is kept in the body text.
 - **NavigationRail** (Admin Web only) — cream background, navy-on-gold
   selection indicator.
 

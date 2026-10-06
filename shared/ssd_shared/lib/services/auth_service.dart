@@ -150,6 +150,40 @@ class AuthService {
     });
   }
 
+  /// Admin-only. Permanently deletes a user's login and profile so the same
+  /// mobile number can be used to create them again.
+  ///
+  /// A client cannot delete another user's Auth account, so this signs in as
+  /// them on a temporary FirebaseApp — which is why Admin must supply the
+  /// user's current [password] (the same constraint as [changeUserPassword]).
+  ///
+  /// Order matters: [deleteProfile] runs first, while the Auth account still
+  /// exists. If it throws, nothing has been deleted and Admin can simply retry.
+  /// If the Auth delete then fails, the account is left with no profile, which
+  /// cannot log in (role is missing) and is removed by retrying the delete.
+  ///
+  /// Throws [FirebaseAuthException] for a wrong password, and [StateError] if
+  /// Admin tries to delete the account they are signed in with.
+  Future<void> deleteUserAccount({
+    required String mobile,
+    required String password,
+    required Future<void> Function(String uid) deleteProfile,
+  }) {
+    final email = mobileToAuthEmail(mobile);
+    return _withTempAuth((tempAuth) async {
+      final credential = await tempAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final user = credential.user!;
+      if (user.uid == _auth.currentUser?.uid) {
+        throw StateError('You cannot delete the account you are signed in with.');
+      }
+      await deleteProfile(user.uid);
+      await user.delete();
+    });
+  }
+
   /// Runs [action] against a FirebaseAuth bound to a throwaway FirebaseApp,
   /// always signing out and deleting that app afterwards.
   Future<T> _withTempAuth<T>(

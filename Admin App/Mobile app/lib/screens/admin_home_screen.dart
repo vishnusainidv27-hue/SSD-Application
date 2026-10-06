@@ -7,6 +7,7 @@ import 'customer_list_screen.dart';
 import 'delivery_tracking_screen.dart';
 import 'price_list_screen.dart';
 import 'reports/reports_screen.dart';
+import 'user_management_screen.dart';
 
 /// Landing dashboard for a signed-in Admin: a greeting header, then every
 /// area of the app grouped into clearly separated, titled sections
@@ -125,6 +126,18 @@ class AdminHomeScreen extends StatelessWidget {
               subtitle: 'Customer, delivery boy, admin',
               onTap: () =>
                   _open(context, (_) => CreateLoginScreen(authService: authService)),
+            ),
+            _ActionTile(
+              icon: Icons.manage_accounts_outlined,
+              title: 'Users & logins',
+              subtitle: 'View, delete, recreate',
+              onTap: () => _open(
+                context,
+                (_) => UserManagementScreen(
+                  authService: authService,
+                  firestoreService: FirestoreService(),
+                ),
+              ),
             ),
             _ActionTile(
               icon: Icons.logout,

@@ -214,7 +214,9 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Filter by society, delivery boy/route, milk type, active vs. paused subscription, and date of joining
 
-- Edit / deactivate / reactivate / delete a customer
+- Edit / deactivate / reactivate / delete a customer. Delete removes the customer's login, profile and subscriptions, requires the customer's current password (Firebase Auth can't delete another user without it on the Spark plan), and keeps their delivery, bill and payment history. The same mobile number can then be used to create the customer again, which creates a new account with a new password
+
+- Admin can view every login (customers, delivery boys, admins) in one list and delete any of them except their own account, using the same rule above. After deletion, the login can be recreated with the same mobile number through Create login (or Add customer)
 
 - Bulk actions: e.g. reassign all customers of Society X to a different delivery boy
 

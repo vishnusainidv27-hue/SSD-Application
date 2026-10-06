@@ -9,6 +9,7 @@ import '../models/notification_model.dart';
 import '../models/payment_model.dart';
 import '../models/price_model.dart';
 import '../models/subscription_model.dart';
+import '../models/user_account_model.dart';
 
 /// Generic Firestore read/write helpers shared by all apps.
 /// Extended in every phase as new collections are introduced.
@@ -154,6 +155,33 @@ class FirestoreService {
     final batch = _db.batch();
     batch.update(_db.collection(_customers).doc(id), {'active': active});
     batch.update(_db.collection(_users).doc(id), {'active': active});
+    return batch.commit();
+  }
+
+  /// Live list of every login (customers, delivery boys, admins) from `users`,
+  /// ordered by name, for Admin's Users screen.
+  Stream<List<UserAccountModel>> watchAllUsers() {
+    return _db.collection(_users).snapshots().map((snap) {
+      final list = [
+        for (final doc in snap.docs) UserAccountModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return list;
+    });
+  }
+
+  /// Admin-only. Removes everything that identifies a user in the app: their
+  /// `users` profile, `customers` profile and `subscriptions` (both milk
+  /// types), in one batch. Delivery, bill and payment history is deliberately
+  /// kept as financial records. Does not touch Firebase Auth — see
+  /// `AuthService.deleteUserAccount`.
+  Future<void> deleteUserProfile(String uid) {
+    final batch = _db.batch();
+    batch.delete(_db.collection(_users).doc(uid));
+    batch.delete(_db.collection(_customers).doc(uid));
+    for (final type in MilkType.values) {
+      batch.delete(_subscriptionRef(uid, type));
+    }
     return batch.commit();
   }
 

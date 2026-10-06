@@ -39,6 +39,10 @@ Companion docs in this same `docs/` folder:
   it with `AuthService.changeUserPassword` — which always works because Admin is
   the only one who ever sets or knows the current password. Self-service reset is
   a future upgrade path only if the project moves to Blaze and adds SMS.
+  - **Deleting a login also needs the user's current password** (same reason as
+    Reset Password above: a client can't delete another user's Auth account, so
+    the app signs in as them first). If Admin no longer knows a password, the
+    login can only be removed in the Firebase Console (a user-only action).
   - **Enforcement caveat (accepted risk, not a gap to fix)**: this rule is
     enforced only by the app never exposing a change-password UI to non-admin
     users. Firebase Auth has no equivalent of Firestore security rules, so
@@ -189,9 +193,9 @@ What's built (all in `Admin App/Mobile app` + `shared/ssd_shared`):
   - **Left open / deferred**: the delivery-boy/route filter and default
     delivery-boy assignment (needs delivery-boy management, Phase 6); delivery
     frequency other than daily, time slot, and the advance date-exceptions
-    calendar (Phase 3 / later); customer *delete* (not built — deactivate
-    instead; a client can't delete another user's Auth account anyway); address
-    search on the map picker (would need Places API).
+    calendar (Phase 3 / later); address search on the map picker (would need
+    Places API). (Customer/user *delete* was deferred here and has since been
+    built — see "post-launch: delete and recreate a user" below.)
   - **Needs the user**: a Google Maps API key (Google Cloud Console) — see the
     setup note under "Environment gotchas". Without it the map shows blank.
   - Reset Password asks Admin to type the customer's *current* password
@@ -590,6 +594,53 @@ background — unreadable.
   `docs/DESIGN_SYSTEM.md` when it's a UI/theme change) in the same or next
   commit, without waiting to be asked. This entry is itself the first
   application of that rule.
+
+## What's DONE — post-launch: delete and recreate a user (Admin-only)
+
+On `feature/admin-user-delete-recreate` (branched from `feature/ui-design-polish`,
+since `develop` predates the post-launch work). Requested so Admin can remove a
+login that is no longer needed and create the same person again with the same
+mobile number.
+
+- **Delete** = the user's Auth login, `users/{uid}` profile, `customers/{uid}`
+  profile and both `subscriptions` docs. **Kept on purpose**: `deliveries`,
+  `bills`, `payments` and `deliveryExceptions` (financial and audit history).
+- **Current password required.** Deleting another user's Auth account needs the
+  Admin SDK, which Spark doesn't have. The app signs in as the user on a
+  temporary FirebaseApp (same pattern as Reset Password), then deletes that
+  signed-in user. Consequence: Admin must know the password — see the
+  "Passwords are Admin-only" decision above.
+- **Order, so a failure never leaves a half-deleted user without a retry path**:
+  profile docs are deleted first (one batch). If that fails nothing has changed.
+  Then the Auth account is deleted. If only that last step fails, the account is
+  left without a profile, can't sign in (no role), and retrying the delete with
+  the same password removes it.
+- **Self-delete is blocked** in `AuthService.deleteUserAccount` (throws
+  `StateError`) and the UI hides delete on Admin's own row.
+- **Recreate** = the existing flows, no change needed: Create login (delivery
+  boy / admin) or Add customer (customer). Because the Auth account is new, it
+  gets a **new uid**. Old deliveries, bills and payments stay attached to the
+  old uid, so they do not reappear on the recreated customer.
+- **Where to delete**: new "Users & logins" screen (Admin home → Account, and
+  the Admin Web nav rail) lists every login by role, with a delete action; the
+  customer list's row menu also has "Delete login". Both use the same
+  `widgets/delete_user_dialog.dart` (red destructive button, current-password
+  field, explicit warning about what is kept).
+- Shared: `AuthService.deleteUserAccount`, `FirestoreService.deleteUserProfile`,
+  `FirestoreService.watchAllUsers`, new `UserAccountModel`.
+  No Firestore rule changes were needed — the existing Admin-only write rules
+  already allow deleting `users`, `customers` and `subscriptions`.
+- Tests: `shared/ssd_shared/test/user_deletion_test.dart` (3 — profile removal
+  leaves other users alone, history is kept, Users list sorted and complete).
+  The Auth half (`deleteUserAccount`) talks to live Firebase Auth and has no unit
+  test; it was not run on a device yet.
+- Verified: `ssd_shared` (63 tests), Admin Mobile (10 tests) pass;
+  `flutter analyze` clean for ssd_shared, Admin Mobile and Admin Web.
+- **Left open / to confirm on device**: the full delete → recreate round trip
+  with a real password, and the two edge cases above (a failed Auth delete,
+  and deleting an Admin other than yourself). If an account ends up orphaned
+  with no way to retry, it must be deleted in the Firebase Console
+  (Authentication tab) by the user.
 
 ## What's DONE — post-launch: multi-grade milk pricing (Admin-only)
 
