@@ -198,12 +198,17 @@ class _PriceListScreenState extends State<PriceListScreen> {
         firestoreService: widget.firestoreService,
         pricingService: widget.pricingService,
       ).repriceZeroRateDeliveries();
+      // A fixed delivery can change what an already-generated bill owes, so
+      // bills (and the reports that read them) are brought up to date too.
+      final rebilled = await widget.pricingService.regenerateAllBills();
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(fixed == 0
-              ? 'No deliveries are priced at 0 that have a price set.'
-              : 'Re-priced $fixed ${fixed == 1 ? 'delivery' : 'deliveries'}.'),
+              ? 'No deliveries were priced at 0 that have a price set. '
+                  'Checked $rebilled ${rebilled == 1 ? 'bill' : 'bills'}.'
+              : 'Re-priced $fixed ${fixed == 1 ? 'delivery' : 'deliveries'} '
+                  'and updated $rebilled ${rebilled == 1 ? 'bill' : 'bills'}.'),
         ));
     } catch (_) {
       messenger

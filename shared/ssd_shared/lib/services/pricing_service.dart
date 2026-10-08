@@ -237,6 +237,27 @@ class PricingService {
     return bill;
   }
 
+  /// Re-generates every existing bill from the current `deliveries`, oldest
+  /// period first per customer so each bill's `previousDue` picks up an
+  /// earlier bill's corrected total. Use after correcting delivery rates (see
+  /// [DeliveryPlanningService.repriceZeroRateDeliveries]) so reports that read
+  /// `bills` (Outstanding dues, Collection) aren't left showing stale amounts.
+  /// Never erases a recorded payment — see [generateBill]. Returns how many
+  /// bills were regenerated.
+  Future<int> regenerateAllBills() async {
+    final snap = await _db.collection(_bills).get();
+    final bills = [for (final doc in snap.docs) BillModel.fromFirestore(doc)]
+      ..sort((a, b) {
+        final byCustomer = a.customerId.compareTo(b.customerId);
+        return byCustomer != 0 ? byCustomer : a.periodFrom.compareTo(b.periodFrom);
+      });
+    for (final b in bills) {
+      await generateBill(
+          customerId: b.customerId, periodFrom: b.periodFrom, periodTo: b.periodTo);
+    }
+    return bills.length;
+  }
+
   /// The deterministic id [generateBill] uses for a customer + period, exposed
   /// so callers can check whether a bill already exists before generating
   /// (e.g. to decide whether to notify the customer only on first generation).
