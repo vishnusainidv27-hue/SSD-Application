@@ -192,8 +192,11 @@ class _PriceListScreenState extends State<PriceListScreen> {
   Future<void> _repriceZero() async {
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
-        const SnackBar(content: Text('Checking deliveries priced at 0…')));
+        const SnackBar(content: Text('Checking prices and deliveries…')));
     try {
+      // Order matters: close any duplicate "current" price record first, so
+      // the re-pricing step below looks prices up against a clean history.
+      final deduped = await widget.pricingService.closeDuplicateOpenPrices();
       final fixed = await DeliveryPlanningService(
         firestoreService: widget.firestoreService,
         pricingService: widget.pricingService,
@@ -201,15 +204,18 @@ class _PriceListScreenState extends State<PriceListScreen> {
       // A fixed delivery can change what an already-generated bill owes, so
       // bills (and the reports that read them) are brought up to date too.
       final rebilled = await widget.pricingService.regenerateAllBills();
+      final message = StringBuffer();
+      if (deduped > 0) {
+        message.write('Closed $deduped duplicate price '
+            '${deduped == 1 ? 'record' : 'records'}. ');
+      }
+      message.write(fixed == 0
+          ? 'No deliveries needed re-pricing. '
+          : 'Re-priced $fixed ${fixed == 1 ? 'delivery' : 'deliveries'}. ');
+      message.write('Checked $rebilled ${rebilled == 1 ? 'bill' : 'bills'}.');
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text(fixed == 0
-              ? 'No deliveries were priced at 0 that have a price set. '
-                  'Checked $rebilled ${rebilled == 1 ? 'bill' : 'bills'}.'
-              : 'Re-priced $fixed ${fixed == 1 ? 'delivery' : 'deliveries'} '
-                  'and updated $rebilled ${rebilled == 1 ? 'bill' : 'bills'}.'),
-        ));
+        ..showSnackBar(SnackBar(content: Text(message.toString())));
     } catch (_) {
       messenger
         ..hideCurrentSnackBar()

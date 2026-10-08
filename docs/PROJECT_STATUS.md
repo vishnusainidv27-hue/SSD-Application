@@ -767,6 +767,30 @@ mobile number.
   existed on that date. Tests: `shared/ssd_shared/test/zero_rate_test.dart` (2).
   **Watch for:** any new Firestore query that filters on a field that older
   records may not have will silently miss them.
+- **Found while verifying the 0-price fix on-device: a leftover duplicate
+  price record.** On `ssd-farm`'s real data, Cow Standard had **two** open
+  (no `effectiveTo`) price records — a legacy one from 23-Sep and the current
+  one from 1-Oct, both ₹65. Cause: the *old*, buggy `pricesFor` (see the fix
+  above) couldn't find the legacy record either, so `setNewRate`'s own
+  close-previous-record step silently missed it when the 1-Oct rate was set
+  (this happened before today's fix was on the phone). Luckily both rates were
+  ₹65, so **no bill was ever priced wrong by this** — but it's exactly the kind
+  of thing that could, if the two rates ever differed. `setNewRate` already
+  self-heals this going forward now that `pricesFor` is fixed (confirmed by
+  test); the existing leftover needed a one-time repair.
+  - `PricingService.closeDuplicateOpenPrices()`: for every (milk type, grade)
+    with more than one open record, keeps the latest `effectiveFrom` as
+    current and closes the earlier one(s) the day before the next one starts —
+    never changes a rate, never touches an already-closed record.
+  - Folded into the same **Prices → build icon** button, run *before*
+    re-pricing deliveries and bills, so those steps read a clean price
+    history. The snackbar now reports all three counts.
+  - Tests: `close_duplicate_prices_test.dart` (3 — closes a real duplicate,
+    leaves clean data alone, and keeps a genuine rate change intact rather
+    than averaging or dropping it).
+  - **If you see "Closed N duplicate price records" when you next tap the
+    button, that's this one-time cleanup catching up — nothing to worry
+    about.** Check Reports afterward if you want to confirm nothing changed.
 - **Left open / to confirm on device**: the full delete → recreate round trip
   with a real password, and the two edge cases above (a failed Auth delete,
   and deleting an Admin other than yourself). If an account ends up orphaned

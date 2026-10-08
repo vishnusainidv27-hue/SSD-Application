@@ -237,6 +237,44 @@ class PricingService {
     return bill;
   }
 
+  /// Closes any extra "open" (no `effectiveTo`) price record for the same
+  /// milk type + grade, keeping only the one with the latest `effectiveFrom`
+  /// as current. This can only happen from the same root cause as
+  /// [PricingService.pricesFor]'s old bug (see
+  /// `DeliveryPlanningService.repriceZeroRateDeliveries`): a record
+  /// `setNewRate` couldn't find, so never closed. Each closed record's
+  /// `effectiveTo` becomes the day before the next-earliest open record for
+  /// that pair, so no gap or overlap is introduced. Returns how many records
+  /// were closed.
+  ///
+  /// Does not change any rate, and never touches a record that already has an
+  /// `effectiveTo` — only a genuine duplicate "current" record is affected.
+  Future<int> closeDuplicateOpenPrices() async {
+    final snap = await _db.collection(_priceList).get();
+    final all = [for (final doc in snap.docs) PriceModel.fromFirestore(doc)];
+    final groups = <String, List<PriceModel>>{};
+    for (final p in all) {
+      if (p.effectiveTo != null) continue;
+      groups.putIfAbsent('${p.milkType.name}|${p.grade}', () => []).add(p);
+    }
+
+    final batch = _db.batch();
+    var closed = 0;
+    for (final group in groups.values) {
+      if (group.length < 2) continue;
+      group.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
+      for (var i = 0; i < group.length - 1; i++) {
+        final dayBefore = PriceModel.dateOnly(group[i + 1].effectiveFrom)
+            .subtract(const Duration(days: 1));
+        batch.update(_db.collection(_priceList).doc(group[i].id),
+            {'effectiveTo': PriceModel.dayToTimestamp(dayBefore)});
+        closed++;
+      }
+    }
+    if (closed > 0) await batch.commit();
+    return closed;
+  }
+
   /// Re-generates every existing bill from the current `deliveries`, oldest
   /// period first per customer so each bill's `previousDue` picks up an
   /// earlier bill's corrected total. Use after correcting delivery rates (see
