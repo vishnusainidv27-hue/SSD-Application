@@ -957,13 +957,24 @@ The user chose to publish under their existing personal developer account
 Created: **SSD Farm** (`com.ssdfarm.customer`, app 4974095928015842109),
 **SSD Farm Delivery** (`com.ssdfarm.delivery`, 4975019001179702722),
 **SSD Farm Admin** (`com.ssdfarm.admin`, 4973108299384327167). All Free, App,
-en-US. For SSD Farm only, saved: privacy policy URL, Ads (No → must change),
-Advertising ID (No → must change), Government (No), Financial (none),
-Health (none), Content rating (submitted: Everyone / PEGI 3 / USK 0), Data
-safety (draft; can't submit until Target audience is done, which is locked
-until Sign in details has the reviewer test login). Not started: store
-listing, store settings, trader status (EU DSA; needs the user's decision),
-Delivery/Admin forms, releases.
+en-US. Done for **all three apps** (as in LISTINGS.md, ads included):
+privacy policy URL, Ads = Yes, Advertising ID = Yes (Advertising + Analytics),
+Government = No, Financial = none, Health = none, Content rating (applied:
+Everyone / PEGI 3 / USK 0), Data safety (complete but saved as **draft**: it
+can't be submitted until Target audience is done, and that's locked until Sign
+in details has the reviewer test login), default store listing (name, short +
+full description with a "shows a banner ad" line, icon, feature graphic; saved
+as draft, **no phone screenshots yet**), store settings (category: SSD Farm
+Food & Drink, others Business; contact email dairyfarmshreeshyam@gmail.com;
+website ssd-farm.web.app). Each app already has a "Closed testing - Alpha"
+track with no release.
+Still blocked on the user: reviewer test logins (Sign in details, then Target
+audience 18+, then submit Data safety), 2 to 8 phone screenshots per app,
+uploading each ~60 MB `.aab` (too big for the browser tool's 10 MB limit),
+the tester email list, the EU trader-status declaration, and approval to
+redeploy the privacy page (the live page still says "no advertising").
+Admin's short description in LISTINGS.md was 81 characters (Play's limit is 80);
+it's now "…customers, deliveries, prices, billing."
 
 ## What's PENDING
 

@@ -74,7 +74,7 @@ For SSD Farm staff only. Your login is created by the farm office.
 
 **Short description**:
 ```
-Office app for Shree Shyam Dairy Farm: customers, deliveries, prices and billing.
+Office app for Shree Shyam Dairy Farm: customers, deliveries, prices, billing.
 ```
 
 **Full description**:
