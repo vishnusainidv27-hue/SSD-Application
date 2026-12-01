@@ -855,6 +855,48 @@ full spec this implements.
   grade, assigning it to a customer, and seeing the right rate flow through
   to that customer's deliveries/bill all work end-to-end.
 
+## What's DONE — post-launch: Play Store release prep (all 3 Android apps)
+
+Branch `feature/play-store-release` (cut from `feature/admin-user-delete-recreate`,
+so it carries that branch's unmerged work too). The user decided: publish **all
+three** apps on Play, named **SSD Farm** / **SSD Farm Delivery** / **SSD Farm
+Admin**, with cleaner package IDs.
+
+- **New application IDs** (permanent once uploaded to Play):
+  `com.ssdfarm.customer`, `com.ssdfarm.delivery`, `com.ssdfarm.admin`. Only
+  `applicationId` changed. The Gradle `namespace` and Kotlin `MainActivity`
+  package keep the old names (internal only, not user-visible). Each new ID was
+  registered in Firebase with `flutterfire configure --platforms=android,ios
+  --android-package-name=… --account=dairyfarmshreeshyam@gmail.com`, which
+  regenerated `firebase_options.dart`, `firebase.json` and the gitignored
+  `google-services.json` (only the Android `appId` changed; the iOS apps are
+  untouched). The old Android Firebase apps are still registered; the user can
+  delete them in Firebase Console once no one runs the old test APKs. **Old
+  APKs on phones are now a separate app: uninstall them.**
+- **Display names**: `android:label` and iOS `CFBundleDisplayName` →
+  SSD Farm / SSD Farm Delivery / SSD Farm Admin.
+- **Release signing in all three apps**: Customer and Delivery Boy got the same
+  `key.properties`-or-debug-fallback signing config Admin already had. One upload
+  keystore is meant for all three. Play App Signing is compulsory for new apps,
+  so a lost *upload* key is recoverable via Play support (still: back it up).
+- Versions → `1.0.0+1` in all four pubspecs. Explicit `INTERNET` permission in
+  the Customer/Delivery main manifests (Firebase's merged manifest already added
+  it; now it's explicit).
+- **Privacy policy + account-deletion pages** (Play requires both):
+  `firebase/hosting/{index,privacy,delete-account}.html`, with Firebase Hosting
+  configured in `firebase/firebase.json` (free on Spark). **Not deployed yet**:
+  waiting for the user to approve the text and public contact email. Target
+  URLs: `https://ssd-farm.web.app/privacy.html`, `/delete-account.html`.
+- **Store assets/docs**: `docs/play-store/graphics/` (512px icon, one 1024×500
+  feature graphic per app, generated from the logo), `docs/play-store/LISTINGS.md`
+  (names, short/full descriptions, categories, plus answers for App access,
+  content rating, target audience, declarations and Data safety), and
+  `docs/play-store/RELEASE_GUIDE.md` (the user's step-by-step).
+- Verified: `flutter analyze` clean and all tests pass in all five packages.
+  Release `flutter build appbundle` was run for all three apps (debug-key
+  fallback, since no keystore exists yet).
+- **Left open**: everything in the release checklist under "What's PENDING".
+
 ## What's PENDING
 
 **All 8 phases of the original Development Plan are done.** What's left falls
@@ -864,33 +906,21 @@ Enhancements (Requirements §12) that were never scoped as phases and would
 need the user to pick one before any work starts on it — see the end of this
 section.
 
-- **Release-readiness checklist** — everything below needs the user, not
-  Claude Code (Firebase Console/Play Console/App Store Connect access,
-  physical publishing, and decisions with real, hard-to-reverse trade-offs):
-  1. **Android signing key**: the Gradle side is now ready
-     (`Admin App/Mobile app/android/app/build.gradle.kts` reads
-     `android/key.properties` if present and signs release builds with it,
-     falling back to the debug key otherwise — verified both paths still
-     build). **Only the keystore itself is missing, and only you should
-     create it**: this is a decision with a real, irreversible consequence —
-     **losing this keystore (or its password) means the app can never be
-     updated again under the same identity on the Play Store**, and Google
-     cannot recover or reset it. Steps: run
-     `keytool -genkey -v -keystore <path>.jks -keyalg RSA -keysize 2048
-     -validity 10000 -alias <your-alias>` (Java's `keytool`, bundled with the
-     Android SDK/JDK already installed), store the resulting `.jks` file and
-     its passwords somewhere backed up and never committed to git (the
-     `.gitignore` already excludes `**/*.keystore` and `key.properties`), then
-     create `Admin App/Mobile app/android/key.properties` with `storeFile`,
-     `storePassword`, `keyAlias`, `keyPassword` (see the comment above the
-     signing config in `build.gradle.kts` for the exact format). No further
-     code changes needed — `flutter build appbundle --release` will pick it
-     up automatically.
-  2. **Play Store listing** (Play Console, console-only): app description,
-     screenshots (from a real device — Phase 1–8 testing was all on your
-     Redmi Note 9 Pro Max, which works for this), category, content rating
-     questionnaire, and pricing (free, per the business model so far). None
-     of this can be done from the codebase.
+- **Release-readiness checklist (Android / Play Store)**: all code-side prep
+  is done (see "post-launch: Play Store release prep" above). What's left is
+  user-only, in order, step by step in `docs/play-store/RELEASE_GUIDE.md`:
+  1. Create the Play developer account (personal accounts need a 12-tester,
+     14-day closed test before Production).
+  2. Approve the privacy/deletion page text (contact email), then deploy
+     Firebase Hosting (`firebase deploy --only hosting`): Claude Code can
+     run this once the user OKs the text.
+  3. Create the upload keystore and the three `android/key.properties` files.
+     Claude Code deliberately doesn't generate the keystore.
+  4. Build the three `.aab`s, create the three apps in Play Console, fill in
+     the forms from `docs/play-store/LISTINGS.md`, take screenshots, create
+     reviewer test logins, upload to a testing track.
+  5. If the Admin map is blank in the Play build: add `com.ssdfarm.admin` +
+     the Play app-signing SHA-1 to the Maps API key's restrictions.
   3. **iOS build**: still needs a Mac (or a cloud Mac service — see
      PROJECT_STATUS.md's original recommendation), for `flutter build ios`,
      Xcode signing, and App Store Connect's own listing steps. Fully deferred

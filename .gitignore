@@ -37,3 +37,6 @@ Thumbs.db
 # Claude Code / tool logs
 .claude/
 firebase-debug.log
+
+# Local APK exports for manual testing — never committed
+/apks-for-testing/

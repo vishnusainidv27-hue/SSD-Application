@@ -53,8 +53,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.ssdfarm.admin_mobile_app"
+        // Play Store application ID: permanent once the app is published.
+        // (namespace above stays as the original Kotlin package; it's internal only.)
+        applicationId = "com.ssdfarm.admin"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
