@@ -884,9 +884,14 @@ Admin**, with cleaner package IDs.
   it; now it's explicit).
 - **Privacy policy + account-deletion pages** (Play requires both):
   `firebase/hosting/{index,privacy,delete-account}.html`, with Firebase Hosting
-  configured in `firebase/firebase.json` (free on Spark). **Not deployed yet**:
-  waiting for the user to approve the text and public contact email. Target
-  URLs: `https://ssd-farm.web.app/privacy.html`, `/delete-account.html`.
+  configured in `firebase/firebase.json` (free on Spark). **Deployed and live**
+  (approved by the user; deployed as the dairy farm Firebase account via
+  `--account`, so the CLI default login is unchanged):
+  `https://ssd-farm.web.app/privacy.html`, `/delete-account.html`.
+- **Accounts (user decision)**: Firebase work always uses the dairy farm Google
+  account (pass `--account dairyfarmshreeshyam@gmail.com`; don't switch the
+  CLI default). The Play Store apps are published from the developer's own
+  Google account's Play Console, not the dairy farm account.
 - **Store assets/docs**: `docs/play-store/graphics/` (512px icon, one 1024×500
   feature graphic per app, generated from the logo), `docs/play-store/LISTINGS.md`
   (names, short/full descriptions, categories, plus answers for App access,
@@ -911,9 +916,7 @@ section.
   user-only, in order, step by step in `docs/play-store/RELEASE_GUIDE.md`:
   1. Create the Play developer account (personal accounts need a 12-tester,
      14-day closed test before Production).
-  2. Approve the privacy/deletion page text (contact email), then deploy
-     Firebase Hosting (`firebase deploy --only hosting`): Claude Code can
-     run this once the user OKs the text.
+  2. ~~Deploy privacy/deletion pages~~: done, live on ssd-farm.web.app.
   3. Create the upload keystore and the three `android/key.properties` files.
      Claude Code deliberately doesn't generate the keystore.
   4. Build the three `.aab`s, create the three apps in Play Console, fill in

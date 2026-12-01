@@ -19,8 +19,8 @@ Copy-paste text for Play Console is in [LISTINGS.md](LISTINGS.md).
 
 ## Step 1: Google Play developer account (one-time, $25)
 
-<https://play.google.com/console/signup>, signed in with the business Google
-account (`dairyfarmshreeshyam@gmail.com` is recommended, so the farm owns the apps).
+<https://play.google.com/console/signup>, signed in with the developer's own
+Google account (the user decided this; Firebase stays on the dairy farm account).
 
 - **Personal** account: needs ID verification. **New personal accounts must run a
   closed test with at least 12 testers, opted in for 14 days in a row, before they
@@ -28,7 +28,7 @@ account (`dairyfarmshreeshyam@gmail.com` is recommended, so the farm owns the ap
 - **Organization** account: needs a D-U-N-S number for the business (free, but can
   take days or weeks to get). It skips the 12-tester rule.
 
-## Step 2: Publish the privacy policy and account-deletion pages
+## Step 2: Publish the privacy policy and account-deletion pages ✅ DONE (1 Dec 2026, live)
 
 Play requires both URLs. The pages are in `firebase/hosting/` and use Firebase
 Hosting, which is free on the Spark plan. **First read them and confirm the contact
