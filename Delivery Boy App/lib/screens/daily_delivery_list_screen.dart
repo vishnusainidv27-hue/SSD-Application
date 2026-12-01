@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ssd_ads/ssd_ads.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -325,6 +326,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
               ),
             )),
           ),
+          const AdPrivacyOptionsButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout),

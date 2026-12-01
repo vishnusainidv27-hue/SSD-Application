@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:ssd_ads/ssd_ads.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 import 'bill_view_screen.dart';
@@ -41,6 +42,7 @@ class CustomerHomeScreen extends StatelessWidget {
             ),
           ),
           NotificationCentre(userId: customerId, firestoreService: firestoreService),
+          const AdPrivacyOptionsButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout),

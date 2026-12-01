@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ssd_ads/ssd_ads.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 import 'approval_queue_screen.dart';
@@ -38,6 +39,7 @@ class AdminHomeScreen extends StatelessWidget {
               userId: authService.currentUserId!,
               firestoreService: FirestoreService(),
             ),
+          const AdPrivacyOptionsButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout),

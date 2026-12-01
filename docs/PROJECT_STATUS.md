@@ -937,18 +937,20 @@ What was built:
   Data safety gains the AdMob data types (collected *and shared*).
 
 Left open:
-- User-only in AdMob: payment and tax details, and "Add store" for each app
-  once the Play listings are live (until then, limited ad serving).
-- The release `.aab`s must be rebuilt from this branch (the ones built
-  before AdMob have no ads).
-- An in-app "Privacy options" entry for EU users to change consent
-  (`AdsBootstrap.showPrivacyOptions()` exists, but no screen calls it yet).
-  Google's UMP policy expects one wherever consent was required.
-- Redeploy the privacy page.
-- Play Console: SSD Farm's Ads (No) and Advertising ID (No) declarations
-  were saved before this change and must be switched to Yes; its Data
-  safety draft needs the AdMob rows.
-- Device test by the user.
+- AdMob payments: nothing to do. The account already has a working AdSense
+  (India) payments profile (last payout Jan 2024), and it covers all apps.
+  Still user-only: AdMob "Add store" for each app once the Play listings are
+  live (until then, limited ad serving).
+- ~~EU "Privacy options" entry~~: done. `AdPrivacyOptionsButton` (shared/ssd_ads)
+  sits before logout in each home app bar (Customer home, Delivery list,
+  Admin home; none of these are imported by Admin Web). It renders only where
+  UMP says privacy options are required (EEA/UK), so nothing changes in India.
+- ~~Redeploy the privacy page~~: done, live on ssd-farm.web.app (1 Dec 2026).
+- ~~Play Console Ads/Ad ID/Data safety for ads~~: done for all 3 apps.
+- Device test by the user. Release APKs are built
+  (`build/app/outputs/flutter-apk/app-release.apk`), but `adb install` was
+  refused by MIUI (`INSTALL_FAILED_USER_RESTRICTED`): the user must approve
+  the on-phone prompt or turn on Developer options → "Install via USB".
 
 ## Play Console progress (1 Dec 2026, developer account "Crackers & Gamer")
 
@@ -966,13 +968,28 @@ in details has the reviewer test login), default store listing (name, short +
 full description with a "shows a banner ad" line, icon, feature graphic; saved
 as draft, **no phone screenshots yet**), store settings (category: SSD Farm
 Food & Drink, others Business; contact email dairyfarmshreeshyam@gmail.com;
-website ssd-farm.web.app). Each app already has a "Closed testing - Alpha"
-track with no release.
-Still blocked on the user: reviewer test logins (Sign in details, then Target
-audience 18+, then submit Data safety), 2 to 8 phone screenshots per app,
-uploading each ~60 MB `.aab` (too big for the browser tool's 10 MB limit),
-the tester email list, the EU trader-status declaration, and approval to
-redeploy the privacy page (the live page still says "no advertising").
+website ssd-farm.web.app), trader status (the developer account is already a
+trader; each app confirms "trader status applies"; no ToS URL).
+Closed testing - Alpha, all three apps: release `1.0.0 (1) - first closed test`
+saved as a **draft** with the current signed `.aab` (uploaded by splitting it
+into 9 MB chunks, rebuilt in the page and SHA-256-checked against the local
+file before handing it to Play's input), plus release notes. Tester email
+list "SSD Farm testers" (developer + dairy farm Gmail, 2 people) is created
+(account-wide) and ticked on all three tracks.
+Still needed before "Send for review":
+- **Reviewer test logins** (Sign in details): the user creates the three test
+  accounts in the Admin app, choosing the passwords, and types them into App
+  access themselves, since Claude Code doesn't set or enter passwords. That
+  unlocks Target audience (18+, not appealing to children) and the Data
+  safety submit.
+- **Phone screenshots** (2 to 8 per app): captured over adb once the new APKs
+  are installed and the user is logged in to the test accounts.
+- **Countries**: the Alpha tracks are "synced with production", and
+  Production has 0 countries. The Production → Countries / regions table
+  didn't respond to automation (select-all checkbox, then disabled Edit);
+  the user picks the countries there, or unsyncs the track.
+- **More testers**: personal accounts need 12+ opted-in testers for 14 days
+  before Production access; only 2 are on the list.
 Admin's short description in LISTINGS.md was 81 characters (Play's limit is 80);
 it's now "…customers, deliveries, prices, billing."
 
