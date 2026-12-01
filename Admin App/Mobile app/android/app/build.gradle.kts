@@ -89,6 +89,11 @@ android {
 
     buildTypes {
         release {
+            // Keep rules for reflection-created classes (see proguard-rules.pro).
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {

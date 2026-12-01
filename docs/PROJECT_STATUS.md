@@ -91,6 +91,14 @@ Companion docs in this same `docs/` folder:
     `$env:NODE_OPTIONS="--dns-result-order=ipv4first"` in the terminal first.
     (Worth making this a permanent User environment variable if it keeps
     coming up.)
+- **Release build crashes at launch with "Failed to create an instance of
+  androidx.work.impl.WorkDatabase"** (found 1 Dec 2026 after adding AdMob):
+  google_mobile_ads pulls in WorkManager, whose Room database is created by
+  reflection, and R8 strips `WorkDatabase_Impl` in release builds. Debug builds
+  are fine, so only a release APK on a real phone shows it. Fixed by
+  `android/app/proguard-rules.pro` (keep `RoomDatabase` subclasses and
+  `WorkDatabase_Impl`), wired into the release buildType in each app's
+  `build.gradle.kts`. Any new app folder that uses ads needs the same file.
 - **Kotlin "Could not close incremental caches" build failure** (seen with
   `share_plus`): the project is on `E:` while the pub cache is on `C:`, and Kotlin
   incremental compilation breaks across drives. Fixed by `kotlin.incremental=false`
