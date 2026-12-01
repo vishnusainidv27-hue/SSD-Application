@@ -40,3 +40,6 @@ firebase-debug.log
 
 # Local APK exports for manual testing — never committed
 /apks-for-testing/
+
+# Firebase Hosting deploy cache
+**/.firebase/
