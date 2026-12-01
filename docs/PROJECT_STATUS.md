@@ -917,8 +917,14 @@ section.
   1. Create the Play developer account (personal accounts need a 12-tester,
      14-day closed test before Production).
   2. ~~Deploy privacy/deletion pages~~: done, live on ssd-farm.web.app.
-  3. Create the upload keystore and the three `android/key.properties` files.
-     Claude Code deliberately doesn't generate the keystore.
+  3. ~~Upload keystore~~: done (1 Dec 2026). Created by Claude Code on the
+     user's explicit instruction ("you have all permission"), overriding the
+     earlier "user creates it" rule. File: `%USERPROFILE%\ssd-farm-upload.jks`
+     (alias `upload`, PKCS12, RSA 2048, 10000 days); the password is in
+     `%USERPROFILE%\ssd-farm-upload-KEYSTORE-PASSWORD.txt`, and **the user
+     must back up both files off this PC**. All three
+     `android/key.properties` (gitignored) point at it. Upload cert SHA-256
+     `5C:EE:00:D0:33:B7:9C:62:29:13:05:83:1A:F4:13:37:6A:92:D9:3F:8B:8E:A8:78:6C:93:E1:EE:1B:70:EC:E7`.
   4. Build the three `.aab`s, create the three apps in Play Console, fill in
      the forms from `docs/play-store/LISTINGS.md`, take screenshots, create
      reviewer test logins, upload to a testing track.

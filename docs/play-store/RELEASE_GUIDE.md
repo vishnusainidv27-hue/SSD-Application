@@ -45,7 +45,12 @@ Then check <https://ssd-farm.web.app/privacy.html> and
 <https://ssd-farm.web.app/delete-account.html> open on your phone.
 (Or ask Claude Code to run the deploy for you once you've approved the text.)
 
-## Step 3: Create the upload keystore (one keystore for all three apps)
+## Step 3: Create the upload keystore (one keystore for all three apps) ✅ DONE
+
+> Already created on 1 Dec 2026: `%USERPROFILE%\ssd-farm-upload.jks`, with its
+> password in `%USERPROFILE%\ssd-farm-upload-KEYSTORE-PASSWORD.txt`. The three
+> `key.properties` files are in place. **Back up both files.** The steps below
+> are only for re-creating it on a new machine.
 
 ```powershell
 & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkey -v `
