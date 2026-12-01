@@ -110,7 +110,14 @@ admin for SSD Farm Admin. Give the test customer a subscription and the test
 delivery boy at least one assigned test customer, so reviewers see real screens.
 
 ### Ads
-No, the app does not contain ads.
+**Yes, my app contains ads.** All three apps show a Google AdMob banner under every
+screen (added 1 Dec 2026, see PROJECT_STATUS.md). The store page will show
+"Contains ads".
+
+### Advertising ID
+**Yes**, the app uses advertising ID (the Google Mobile Ads SDK adds the
+`com.google.android.gms.permission.AD_ID` permission automatically). Purposes:
+**Advertising or marketing** and **Analytics**.
 
 ### Content rating (IARC questionnaire)
 Category: **"All Other App Types"** (utility/productivity). Answer **No** to every
@@ -136,8 +143,11 @@ children?" **No**.
   for SSD Farm and SSD Farm Delivery (logins are created by the business).
   SSD Farm Admin creates accounts *for other people*. If the form asks, choose the
   option that accounts are created by the business, and give the deletion URL above.
+  Then "Can users login with accounts created outside of the app?" **Yes** →
+  SSD Farm: **Out of app identification (service subscription)**; Delivery and
+  Admin: **Through employment, or enterprise accounts**.
 
-Data types (all: **Collected = Yes, Shared = No, Processed ephemerally = No,
+**App data** (all: **Collected = Yes, Shared = No, Processed ephemerally = No,
 Required, Purposes = App functionality + Account management**):
 
 | Category | Data type | Customer | Delivery | Admin |
@@ -149,7 +159,20 @@ Required, Purposes = App functionality + Account management**):
 | Financial info | Purchase history (deliveries, bills, payments) | ✔ | — | ✔ |
 | App activity | Other user-generated content (skip/quantity requests, not-delivered reasons) | ✔ | ✔ | ✔ |
 
-Do **not** tick Location: the apps never read the device's GPS. The customer's
-home map pin is typed in by Admin and counts as part of their Address.
-Google Firebase is a *service provider* processing data on your behalf, so it
-does **not** count as "sharing".
+**AdMob data** (all three apps; this is what Google documents the Mobile Ads SDK
+collecting. All: **Collected = Yes, Shared = Yes** (sent to Google AdMob),
+**Processed ephemerally = No, Required, Purposes = Advertising or marketing +
+Analytics + Fraud prevention, security, and compliance**):
+
+| Category | Data type |
+|---|---|
+| Location | Approximate location (from IP address) |
+| App activity | App interactions (ad views and taps) |
+| App info and performance | Crash logs, Diagnostics |
+| Device or other IDs | Device or other IDs (advertising ID) |
+
+Do **not** tick *Precise* location: the apps never read the device's GPS. The
+customer's home map pin is typed in by Admin and counts as part of their
+Address. Google Firebase is a *service provider* processing data on your
+behalf, so the app data above is **not** "shared"; AdMob uses the ad data for
+its own purposes, so that *is* shared.

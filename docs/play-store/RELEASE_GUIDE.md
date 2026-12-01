@@ -79,6 +79,53 @@ keyPassword=YOUR_PASSWORD
 
 (Use forward slashes. `key.properties` and `*.jks` are already gitignored.)
 
+## Step 3b: AdMob (banner ads in all three apps) ✅ DONE (1 Dec 2026)
+
+> Done by Claude Code in the developer's existing AdMob account (publisher
+> `pub-8836193211558393`). Apps, banner units and the EU consent message
+> ("SSD Farm apps - EU consent", published, with a "Do not consent" button)
+> all exist, and the IDs are in the code:
+>
+> | App | AdMob App ID | Banner ad unit ID |
+> |---|---|---|
+> | SSD Farm | `ca-app-pub-8836193211558393~8152028467` | `ca-app-pub-8836193211558393/8301248453` |
+> | SSD Farm Delivery | `ca-app-pub-8836193211558393~1227527466` | `ca-app-pub-8836193211558393/5483513428` |
+> | SSD Farm Admin | `ca-app-pub-8836193211558393~4212783456` | `ca-app-pub-8836193211558393/6756679603` |
+>
+> **Still yours**: AdMob → Payments (payment and tax details); and after the Play
+> listings are live, AdMob → each app → App settings → **Add store** (until then
+> AdMob shows "Requires review / limited ad serving"). The AdMob account also
+> shows existing policy issues from your other apps. Check its Policy center.
+
+The steps below are for reference only (re-creating this on another account):
+
+1. Go to <https://admob.google.com>, sign in with the Google account that should
+   receive ad payments, and create the AdMob account (country India, time zone,
+   currency INR). Add payment details later under Payments; that part is yours only.
+2. **Apps → Add app → Android → "No, it isn't listed on a supported app store yet"**
+   (choose "Yes" once the Play listing is live). App name `SSD Farm`. Repeat for
+   `SSD Farm Delivery` and `SSD Farm Admin`.
+3. In each app: **Ad units → Add ad unit → Banner**, name it `Bottom banner`.
+4. For each app, copy:
+   - the **App ID** (`ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY`, under App settings)
+   - the banner **ad unit ID** (`ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ`)
+5. **Privacy & messaging → GDPR → Create message**, select the three apps,
+   link the privacy policy `https://ssd-farm.web.app/privacy.html` and publish.
+   This is the consent popup EU/UK users see (the app already calls Google's
+   UMP SDK; without a published message it simply shows nothing).
+6. After the apps are live on Play, link each AdMob app to its Play listing
+   (App settings → App store details), and add an `app-ads.txt` if AdMob asks.
+
+Where the IDs go (Claude Code can do this once you send them):
+- App ID → `val admobAppId = ...` in each app's `android/app/build.gradle.kts`
+- Ad unit ID → `_releaseCustomerAndroid` / `_releaseDeliveryAndroid` /
+  `_releaseAdminAndroid` in `shared/ssd_ads/lib/src/ad_unit_ids.dart`
+  (debug builds always keep Google's test IDs).
+
+⚠ **Never tap your own ads**, and tell staff not to either. AdMob suspends
+accounts for invalid clicks, and the Admin and Delivery apps are used only by
+you and your staff. Debug builds use test ads, so tapping those is safe.
+
 ## Step 4: Build the release bundles
 
 ```powershell

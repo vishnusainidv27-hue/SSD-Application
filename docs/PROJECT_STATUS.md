@@ -902,6 +902,69 @@ Admin**, with cleaner package IDs.
   fallback, since no keystore exists yet).
 - **Left open**: everything in the release checklist under "What's PENDING".
 
+## IN PROGRESS: post-launch, AdMob banner ads (all 3 Android apps)
+
+Branch `feature/admob-banners` (cut from `feature/play-store-release`). The
+user asked (1 Dec 2026) for an AdMob banner on every screen of all three apps
+"without affecting current functionality or any button". Decisions the user
+made, after being told the trade-offs:
+- **All three apps**, including Admin and Delivery, even though only the owner
+  and staff use those (AdMob invalid-click risk explained; accepted).
+- **Worldwide** distribution, with Google's **UMP consent** form for EEA/UK users.
+- AdMob setup was then done by Claude Code in the user's existing AdMob account
+  (user's instruction: "use my account ... u have all the permission"):
+  3 Android apps, one "Bottom banner" unit each, and a published EU consent
+  message for the 3 apps. IDs are in RELEASE_GUIDE.md step 3b and in the code.
+  Release builds use the real IDs; debug builds always use Google's test IDs.
+
+What was built:
+- New package `shared/ssd_ads` (`google_mobile_ads` ^9.2.0), kept separate
+  from `ssd_shared` so Admin Web (which imports Admin Mobile's screens) never
+  imports it. `AdsBootstrap.start()` (UMP consent, then `MobileAds.initialize`,
+  never blocks start-up and never throws), `BannerAdHost` (the strip; see
+  DESIGN_SYSTEM.md "Ad banner strip"), and `AdUnitIds` (debug builds always
+  use test IDs; release IDs are TODOs).
+- Each app's `main.dart`: `unawaited(AdsBootstrap.start())` after `runApp`, and
+  `MaterialApp.builder` wraps everything in `BannerAdHost`. No screen changed.
+- Android: `com.google.android.gms.ads.APPLICATION_ID` meta-data in each
+  manifest, fed from `val admobAppId` in `android/app/build.gradle.kts`
+  (each app's real AdMob App ID). iOS: `GADApplicationIdentifier` (test ID)
+  in each Info.plist, so a future iOS build doesn't crash at launch.
+- Privacy policy (`firebase/hosting/privacy.html`) now discloses AdMob (advertising
+  ID, IP-based approximate location, ad interactions, EU consent). **Edited
+  locally only; not yet redeployed.**
+- `LISTINGS.md` Play answers changed: Ads = Yes, Advertising ID = Yes, and
+  Data safety gains the AdMob data types (collected *and shared*).
+
+Left open:
+- User-only in AdMob: payment and tax details, and "Add store" for each app
+  once the Play listings are live (until then, limited ad serving).
+- The release `.aab`s must be rebuilt from this branch (the ones built
+  before AdMob have no ads).
+- An in-app "Privacy options" entry for EU users to change consent
+  (`AdsBootstrap.showPrivacyOptions()` exists, but no screen calls it yet).
+  Google's UMP policy expects one wherever consent was required.
+- Redeploy the privacy page.
+- Play Console: SSD Farm's Ads (No) and Advertising ID (No) declarations
+  were saved before this change and must be switched to Yes; its Data
+  safety draft needs the AdMob rows.
+- Device test by the user.
+
+## Play Console progress (1 Dec 2026, developer account "Crackers & Gamer")
+
+The user chose to publish under their existing personal developer account
+"Crackers & Gamer" (ID 5116615049814325545; that name shows as the publisher).
+Created: **SSD Farm** (`com.ssdfarm.customer`, app 4974095928015842109),
+**SSD Farm Delivery** (`com.ssdfarm.delivery`, 4975019001179702722),
+**SSD Farm Admin** (`com.ssdfarm.admin`, 4973108299384327167). All Free, App,
+en-US. For SSD Farm only, saved: privacy policy URL, Ads (No → must change),
+Advertising ID (No → must change), Government (No), Financial (none),
+Health (none), Content rating (submitted: Everyone / PEGI 3 / USK 0), Data
+safety (draft; can't submit until Target audience is done, which is locked
+until Sign in details has the reviewer test login). Not started: store
+listing, store settings, trader status (EU DSA; needs the user's decision),
+Delivery/Admin forms, releases.
+
 ## What's PENDING
 
 **All 8 phases of the original Development Plan are done.** What's left falls

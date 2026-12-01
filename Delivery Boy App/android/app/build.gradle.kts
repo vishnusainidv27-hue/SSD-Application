@@ -25,6 +25,12 @@ val keystoreProperties = Properties().apply {
     if (hasReleaseSigning) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// AdMob App ID (not a secret: it ships inside the APK). Required by the
+// google_mobile_ads plugin or the app crashes at launch. This app's real ID
+// (admob.google.com -> Apps). Debug builds still show test ads, because the
+// ad *unit* IDs in shared/ssd_ads are test IDs outside release mode.
+val admobAppId = "ca-app-pub-8836193211558393~1227527466"
+
 android {
     namespace = "com.ssdfarm.delivery_boy_app"
     compileSdk = flutter.compileSdkVersion
@@ -49,6 +55,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
     }
 
     signingConfigs {

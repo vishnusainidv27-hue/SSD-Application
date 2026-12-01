@@ -156,6 +156,23 @@ shape — match it for any new top-level screen:
 3. Everything scrolls in one `ListView`/`Column` with `AppSpacing.md` outer
    padding — no nested scroll views, no fixed-height sections.
 
+### Ad banner strip (all three mobile apps)
+
+A 320×50 AdMob banner sits in its own strip **below** the whole app, added once
+in each app's `main.dart` via `MaterialApp.builder` → `BannerAdHost`
+(`shared/ssd_ads`). Screens don't do anything for it:
+
+- The Navigator (every screen, dialog, bottom sheet, snackbar, FAB) is laid out
+  in the space *above* the strip, so the banner never covers a button. Don't add
+  bottom padding for it.
+- The strip only takes space once an ad has loaded; it's hidden while the
+  keyboard is open; it sits on `colorScheme.surface` and clears the system
+  navigation bar itself.
+- Never place a tappable control directly against the banner, and never add a
+  second banner on a single screen (AdMob policy: accidental clicks).
+- Admin **Web** has no ads. Import `ssd_ads` only from an app's `main.dart`,
+  never from a screen, because Admin Web imports Admin Mobile's screens.
+
 ## 7. Where things live
 
 - Theme, spacing, shared widgets: `shared/ssd_shared/lib/theme/app_theme.dart`,
