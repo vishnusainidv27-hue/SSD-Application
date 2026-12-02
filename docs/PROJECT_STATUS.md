@@ -1013,7 +1013,11 @@ Morning. The user chose the meaning: **shift = the customer's default slot**
   subscribed line from the other slot into the new shift, keeping quantity,
   grade and start date. A milk already in both slots is left alone, and a
   snackbar says what moved. The shift's slot section is listed first and the
-  other slot is labelled "(optional)". On save, the existing
+  other slot is labelled "(optional)". (Replaced the same day at the user's
+  request: the two Morning/Evening milk sections duplicated the new tabs, so
+  the screen now shows only the shift's milk list, plus an "Also delivered in
+  the …" block only for an existing customer who already has milk in the
+  other slot.) On save, the existing
   `refreshCustomer` moves today's and later planned rows: the old-slot row is
   flagged `removed`, and the new-slot row is created. History never changes.
 - Customer list: "· Morning shift / Evening shift" on each row, plus
