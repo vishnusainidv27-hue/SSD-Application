@@ -992,10 +992,10 @@ every day's milk. They also said **do not delete anything**.
     Morning → Admin rejects with a note → shift unchanged, note shown;
     request Morning → approve → back to Morning (restored).
   - Delivery app: today's list, slot filter and per-row slot all fine.
-- Not done by Claude Code: pushing to GitHub. This PC's GitHub login
-  (`gh`/Git Credential Manager) is **Destroyervishnu27**, which gets 403 on
-  `vishnusainidv27-hue/SSD-Application`. The user needs to sign in as the
-  repo owner or add Destroyervishnu27 as a collaborator.
+- Pushed to GitHub (2 Dec 2026): `main`, `develop` and all post-launch
+  branches. Note for next time: this PC has two `gh` logins. Pushes need
+  **vishnusainidv27-hue** to be the active one (`gh auth switch`, then
+  `gh auth setup-git`), because Destroyervishnu27 is read-only on the repo.
 
 ## DONE (merged to `main` 2 Dec 2026): customer delivery shift (Morning / Evening)
 
