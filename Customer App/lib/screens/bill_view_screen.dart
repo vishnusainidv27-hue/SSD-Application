@@ -131,9 +131,12 @@ class _BillViewScreenState extends State<BillViewScreen> {
                                 '₹${_amountFormat.format(bill.previousDue)}'),
                             _summaryRow('Paid so far',
                                 '₹${_amountFormat.format(bill.amountPaid)}'),
+                            // Worked out from the live deliveries (like the
+                            // amount above), so a day changed after the bill
+                            // was made can never leave the two disagreeing.
                             _summaryRow(
                               'Net payable',
-                              '₹${_amountFormat.format(bill.netPayable)}',
+                              '₹${_amountFormat.format(totalAmount + bill.previousDue - bill.amountPaid)}',
                               emphasize: true,
                             ),
                           ] else ...[
