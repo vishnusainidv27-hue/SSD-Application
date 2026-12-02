@@ -148,8 +148,13 @@ class FirestoreService {
   /// The Firestore rule for `customers` independently enforces the same
   /// restriction server-side, so this is a real security boundary, not just
   /// a UI one.
-  Future<void> updateOwnProfile(CustomerModel customer) =>
-      _db.collection(_customers).doc(customer.id).update(customer.toMap());
+  ///
+  /// `shift` is left out of the write: only Admin sets a customer's shift
+  /// (the Firestore rules enforce this too).
+  Future<void> updateOwnProfile(CustomerModel customer) => _db
+      .collection(_customers)
+      .doc(customer.id)
+      .update(customer.toMap()..remove('shift'));
 
   /// Deactivates / reactivates a customer. Writes both `customers/{id}` and
   /// `users/{id}` — the latter is what actually blocks login (client-side in

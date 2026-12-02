@@ -85,6 +85,11 @@ per-screen** unless there's a specific reason:
   sits. This was a real bug (fixed post-launch): every unselected filter
   chip across all three apps was unreadable until `AppTheme.light.chipTheme`
   got this explicit `WidgetStateColor`.
+- **Morning / Evening (delivery shift and slots)**: always use the icons
+  `Icons.wb_sunny_outlined` (Morning) and `Icons.nights_stay_outlined`
+  (Evening), with the `DeliverySlot.label` text. Picking one of the two uses
+  a plain `SegmentedButton<DeliverySlot>` (Add/Edit customer); filtering by it
+  uses `FilterChip`s with the icon as `avatar` (Customer list).
 - **Text fields** — filled (`surfaceCream`), 12px rounded border, 2px navy
   border when focused.
 - **Divider** — subtle, 24px of vertical space around it by default.

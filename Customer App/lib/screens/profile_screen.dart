@@ -117,6 +117,13 @@ class _ProfileBodyState extends State<_ProfileBody> {
             ),
           ),
         ),
+        const SectionHeader('Delivery', icon: Icons.local_shipping_outlined),
+        _infoTile(
+            c.shift == DeliverySlot.morning
+                ? Icons.wb_sunny_outlined
+                : Icons.nights_stay_outlined,
+            'Delivery shift',
+            '${c.shift.label} · set by SSD Farm. Contact us to change it.'),
         const SectionHeader('Contact', icon: Icons.contact_phone_outlined),
         _infoTile(Icons.phone_forwarded_outlined, 'Alternate number',
             c.alternateMobile.isEmpty ? 'Not set' : c.alternateMobile),

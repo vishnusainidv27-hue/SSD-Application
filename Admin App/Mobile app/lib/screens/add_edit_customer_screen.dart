@@ -81,6 +81,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   double? _longitude;
   late String? _assignedDeliveryBoyId = widget.customer?.assignedDeliveryBoyId;
 
+  /// The customer's delivery shift (their default slot, see
+  /// [CustomerModel.shift]). Existing customers without one show Morning.
+  late DeliverySlot _shift = widget.customer?.shift ?? DeliverySlot.morning;
+
   bool _loading = false;
   bool _loadingExisting = false;
 
@@ -219,6 +223,48 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     });
   }
 
+  /// Changes the customer's shift and moves every subscribed milk line from
+  /// the other slot into it, keeping its quantity, grade and start date.
+  /// A milk the customer already takes in the new shift is left as it is,
+  /// so nothing is merged or lost. Today's and later planned deliveries
+  /// follow on save ([DeliveryPlanningService.refreshCustomer]).
+  void _changeShift(DeliverySlot to) {
+    if (to == _shift) return;
+    final from = _shift;
+    var moved = 0;
+    var kept = 0;
+    setState(() {
+      _shift = to;
+      for (final type in MilkType.values) {
+        final src = (type, from);
+        final dst = (type, to);
+        if (!_subscribed[src]!) continue;
+        if (_subscribed[dst]!) {
+          kept++;
+          continue;
+        }
+        _subscribed[dst] = true;
+        _quantityChoice[dst] = _quantityChoice[src]!;
+        _customQuantityControllers[dst]!.text =
+            _customQuantityControllers[src]!.text;
+        _gradeChoice[dst] = _gradeChoice[src]!;
+        final existing = _existingSubscriptions[src];
+        if (existing != null) _existingSubscriptions[dst] = existing;
+        _subscribed[src] = false;
+        moved++;
+      }
+    });
+    if (moved == 0 && kept == 0) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text([
+        if (moved > 0)
+          'Moved $moved milk line${moved == 1 ? '' : 's'} to ${to.label}.',
+        if (kept > 0)
+          '$kept milk already delivered in both slots, left as it is.',
+      ].join(' ')),
+    ));
+  }
+
   double? _quantityFor(_Line line) {
     final choice = _quantityChoice[line]!;
     if (choice != _customQuantity) return choice;
@@ -304,6 +350,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         assignedDeliveryBoyId: _assignedDeliveryBoyId,
         milkTypes: {for (final s in subscriptions) s.milkType}.toList(),
         active: widget.customer?.active ?? true,
+        shift: _shift,
       );
 
       if (_isEdit) {
@@ -766,6 +813,36 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                       },
                     ),
                     _sectionTitle('Milk subscription'),
+                    Text('Delivery shift',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<DeliverySlot>(
+                      segments: const [
+                        ButtonSegment(
+                          value: DeliverySlot.morning,
+                          icon: Icon(Icons.wb_sunny_outlined),
+                          label: Text('Morning'),
+                        ),
+                        ButtonSegment(
+                          value: DeliverySlot.evening,
+                          icon: Icon(Icons.nights_stay_outlined),
+                          label: Text('Evening'),
+                        ),
+                      ],
+                      selected: {_shift},
+                      onSelectionChanged: enabled
+                          ? (s) => _changeShift(s.first)
+                          : null,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Milk is delivered in this shift. Changing it moves all '
+                      'milk lines; one milk can still be set to the other '
+                      'slot below.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    _gap(),
                     OutlinedButton.icon(
                       onPressed: enabled ? _pickStartDate : null,
                       icon: const Icon(Icons.event_outlined),
@@ -780,11 +857,19 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final slot in DeliverySlot.values) ...[
+                            // The customer's shift first; the other slot
+                            // below, for a milk delivered at the other time.
+                            for (final slot in [
+                              _shift,
+                              ...DeliverySlot.values.where((s) => s != _shift),
+                            ]) ...[
                               Padding(
                                 padding:
                                     const EdgeInsets.only(top: 8, bottom: 4),
-                                child: Text('${slot.label} delivery',
+                                child: Text(
+                                    slot == _shift
+                                        ? '${slot.label} delivery (shift)'
+                                        : '${slot.label} delivery (optional)',
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleSmall

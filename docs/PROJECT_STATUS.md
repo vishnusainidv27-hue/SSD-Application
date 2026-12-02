@@ -964,6 +964,39 @@ every day's milk. They also said **do not delete anything**.
   Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
   customers on Add/Edit and their rows follow.
 
+## IN PROGRESS (awaiting device test): customer delivery shift (Morning / Evening)
+
+Branch `feature/customer-shift` (on top of `fix/delivery-list-sync`). The user
+asked (2 Dec 2026) for a Morning/Evening shift on every customer, set on Add
+customer, editable, used across the app, with existing customers defaulting to
+Morning. The user chose the meaning: **shift = the customer's default slot**
+(per-milk-line slots, Requirements §4.2, stay possible for split customers).
+
+- `CustomerModel.shift` (`DeliverySlot`, stored as `shift`). A missing field
+  reads as Morning, so **no data migration**: existing customers are Morning,
+  which already was everyone's default slot.
+- Add/Edit customer (Admin mobile + web): a Morning/Evening `SegmentedButton`
+  ("Delivery shift") at the top of Milk subscription. Switching moves every
+  subscribed line from the other slot into the new shift, keeping quantity,
+  grade and start date. A milk already in both slots is left alone, and a
+  snackbar says what moved. The shift's slot section is listed first and the
+  other slot is labelled "(optional)". On save, the existing
+  `refreshCustomer` moves today's and later planned rows: the old-slot row is
+  flagged `removed`, and the new-slot row is created. History never changes.
+- Customer list: "· Morning shift / Evening shift" on each row, plus
+  Morning / Evening filter chips (`filterCustomers(shift:)`).
+- Customer App: the home header subtitle shows "<Shift> delivery shift", and
+  the profile has a read-only "Delivery shift" tile.
+- Delivery App: unchanged. It already shows and filters each row's slot.
+- Security: `updateOwnProfile` no longer writes `shift`. The rules check
+  `request.resource.data.get('shift','morning') == resource.data.get('shift','morning')`
+  for a customer's own update. **Edited in `firebase/firestore.rules` but not
+  deployed yet** (needs the user's OK). Nothing breaks before the deploy.
+- Tests: `shared/ssd_shared/test/customer_shift_test.dart` (6: legacy reads
+  Morning, round trip, copyWith, own-profile edit can't change or add shift,
+  a morning→evening switch moves today's row) and 3 Admin filter tests.
+  108 shared, 13 Admin and 6 Customer tests pass; analyze is clean in all 5 packages.
+
 ## What's DONE — post-launch: delivery list stays in sync with customer changes
 
 Branch `fix/delivery-list-sync` (on top of `feature/admob-banners`). Written

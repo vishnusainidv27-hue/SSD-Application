@@ -204,6 +204,8 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Delivery slots: each milk line is delivered in the Morning (default) or the Evening, and the customer can take both milk types in the same slot or split them across the two. Each line has its own quantity. Shown to Customer, Delivery Boy and Admin
 
+- Delivery shift (added Dec 2026): every customer has a shift, Morning or Evening, chosen by Admin on Add customer and editable on Edit customer. It is the customer's default slot: new milk lines start in it, and changing it moves all of the customer's milk lines to the new shift (a milk already taken in both slots is left as is). One milk line can still be set to the other slot. Today's and later planned deliveries follow the change; delivered and past days never change. Existing customers count as Morning, which matches their previous default, so their data is unaffected. Admin's customer list shows each customer's shift and can filter by it; the Customer App shows it (read-only) on the home header and profile. Only Admin can change it (enforced in the Firestore rules too)
+
 - Assign a default Delivery Boy / route to this customer
 
 ## 4.3 Customer Master List & Search

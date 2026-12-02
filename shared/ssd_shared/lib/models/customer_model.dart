@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'delivery_slot.dart';
 import 'subscription_model.dart';
 
 /// Represents a customer document (Firestore collection: `customers`).
@@ -29,6 +30,15 @@ class CustomerModel {
   final bool active;
   final DateTime? createdAt;
 
+  /// The customer's delivery shift: Morning or Evening (stored as `shift`).
+  /// It's the customer's default slot. New milk lines start in it, and Admin
+  /// changing it moves all of the customer's milk lines to it; a single line
+  /// can still be set to the other slot (see [SubscriptionModel.timeSlot]).
+  /// Customers saved before shifts existed have no `shift` field and read as
+  /// Morning, which was already everyone's default slot, so their data and
+  /// deliveries are unchanged. Only Admin can change it.
+  final DeliverySlot shift;
+
   CustomerModel({
     required this.id,
     required this.name,
@@ -46,6 +56,7 @@ class CustomerModel {
     this.milkTypes = const [],
     this.active = true,
     this.createdAt,
+    this.shift = DeliverySlot.morning,
   });
 
   bool get hasLocation => latitude != null && longitude != null;
@@ -79,6 +90,7 @@ class CustomerModel {
         milkTypes: milkTypes,
         active: active,
         createdAt: createdAt,
+        shift: shift,
       );
 
   /// Builds the readable "Final Address" from the structured fields, e.g.
@@ -129,6 +141,8 @@ class CustomerModel {
       ],
       active: data['active'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      // Missing (customers saved before shifts existed) = Morning.
+      shift: DeliverySlot.fromName(data['shift'] as String?),
     );
   }
 
@@ -149,5 +163,6 @@ class CustomerModel {
         'assignedDeliveryBoyId': assignedDeliveryBoyId,
         'milkTypes': [for (final t in milkTypes) t.name],
         'active': active,
+        'shift': shift.name,
       };
 }

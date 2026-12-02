@@ -42,6 +42,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   String _query = '';
   String? _society;
   MilkType? _milkType;
+  DeliverySlot? _shift;
   CustomerStatusFilter _status = CustomerStatusFilter.all;
 
   @override
@@ -170,6 +171,10 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
   String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
 
+  IconData _shiftIcon(DeliverySlot s) => s == DeliverySlot.morning
+      ? Icons.wb_sunny_outlined
+      : Icons.nights_stay_outlined;
+
   Widget _filters(List<String> societies) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -193,6 +198,15 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               label: Text(_milkLabel(t)),
               selected: _milkType == t,
               onSelected: (on) => setState(() => _milkType = on ? t : null),
+            ),
+            const SizedBox(width: 8),
+          ],
+          for (final s in DeliverySlot.values) ...[
+            FilterChip(
+              avatar: Icon(_shiftIcon(s), size: 18),
+              label: Text(s.label),
+              selected: _shift == s,
+              onSelected: (on) => setState(() => _shift = on ? s : null),
             ),
             const SizedBox(width: 8),
           ],
@@ -238,7 +252,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       subtitle: Text([
         c.mobile,
         if (details.isNotEmpty) details,
-        if (milk.isNotEmpty) milk,
+        [if (milk.isNotEmpty) milk, '${c.shift.label} shift'].join(' · '),
       ].join('\n')),
       isThreeLine: true,
       onTap: () => _openAddEdit(c),
@@ -326,6 +340,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
             query: _query,
             society: _society,
             milkType: _milkType,
+            shift: _shift,
             status: _status,
           );
 

@@ -167,7 +167,9 @@ class _WelcomeHeader extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Here\'s what\'s happening with your milk.',
+                          customer == null
+                              ? 'Here\'s what\'s happening with your milk.'
+                              : '${customer.shift.label} delivery shift',
                           style: theme.textTheme.bodyMedium
                               ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
                         ),
