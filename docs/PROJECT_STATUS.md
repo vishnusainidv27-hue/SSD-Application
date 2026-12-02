@@ -964,7 +964,40 @@ every day's milk. They also said **do not delete anything**.
   Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
   customers on Add/Edit and their rows follow.
 
-## IN PROGRESS (awaiting device test): customer delivery shift (Morning / Evening)
+## Device validation, 2 Dec 2026 (merged `main`, release APKs on the Redmi)
+
+- Firestore rules deployed (customer can't change `shift`; `shiftRequests`).
+- Why the user saw no banners: every ad request returned AdMob error 3 (no
+  fill). The 3 AdMob apps are "Requires review / limited ad serving – add store
+  to lift limit", and AdMob serves no or few real ads to apps not yet on a
+  store. Not a code bug. Real ads should start once the Play listings are live
+  and linked in AdMob (App settings → Add store).
+- So the banner can be checked meanwhile, the owner's phone is an AdMob
+  **test device** (`AdsBootstrap.ownTestDeviceIds`, hashed id from logcat).
+  It now gets Google's "Test Ad" banners even in release builds, and taps on
+  it never count as invalid clicks. Add staff phones there too.
+- Checked on the phone by Claude Code over adb, with screenshots:
+  - The banner shows on every screen visited and covers nothing: Admin home,
+    Customers, Add customer, Approval queue, Delivery tracking; Customer home
+    and Profile; Delivery list. FABs, buttons and snackbars stay above it.
+    It hides while the keyboard is open.
+  - The customer list shows "Morning shift" for existing customers, and the
+    Morning/Evening filter chips are there.
+  - Add customer: the shift selector works. Ticking Morning cow and then
+    choosing Evening moved the line ("Moved 1 milk line to Evening"). Not
+    saved.
+  - Full shift-request round trip with the test customer "Vishnu Test"
+    (9999999999, buffalo in both slots, so no lines move): request Evening →
+    pending, shift unchanged → Admin approves → profile shows Evening; request
+    Morning → Admin rejects with a note → shift unchanged, note shown;
+    request Morning → approve → back to Morning (restored).
+  - Delivery app: today's list, slot filter and per-row slot all fine.
+- Not done by Claude Code: pushing to GitHub. This PC's GitHub login
+  (`gh`/Git Credential Manager) is **Destroyervishnu27**, which gets 403 on
+  `vishnusainidv27-hue/SSD-Application`. The user needs to sign in as the
+  repo owner or add Destroyervishnu27 as a collaborator.
+
+## DONE (merged to `main` 2 Dec 2026): customer delivery shift (Morning / Evening)
 
 Branch `feature/customer-shift` (on top of `fix/delivery-list-sync`). The user
 asked (2 Dec 2026) for a Morning/Evening shift on every customer, set on Add
