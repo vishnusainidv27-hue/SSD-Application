@@ -964,6 +964,37 @@ every day's milk. They also said **do not delete anything**.
   Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
   customers on Add/Edit and their rows follow.
 
+## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
+
+The user asked that a quantity change "reflect in all places including
+billing", that Admin can change **any single day** (past, today, tomorrow;
+not "apply to all days"), that the same value shows everywhere, and that
+this stays Admin-only.
+
+- Already the case: Admin's day editor (Delivery tracking → row → "Edit this
+  day", or the customer calendar) changes one day's row (quantity, delivered,
+  not delivered, skip, pending). That row feeds the delivery list, tracking,
+  history and reports live. Customer-wide edits (Edit customer) still change
+  only today's and future unmarked rows.
+- New: `PricingService.refreshBills(customerId, day)` re-generates the
+  existing bill whose period contains that day, plus every later bill (the
+  `previousDue` chain). It never creates a bill and never erases a payment.
+  Called after every Admin day change (day editor, and the Delivery tracking
+  quick marks).
+- New: the customer's bill screen computes **Net payable** from the live
+  deliveries (like "This month's amount"), so the two lines can't disagree.
+- New: the Customer home "Today / Tomorrow" card shows that day's **actual
+  delivery row** (quantity or skip) when one exists, instead of only the
+  subscription plan. Before, an Admin correction showed in the bill but
+  not there.
+- Checked on the Redmi with "Vishnu Test": marked 2 Dec morning delivered →
+  December bill ₹85 → changed that day to 1.5 L → tracking 64.5 L planned /
+  1.5 L delivered, customer Today 1.5 L (tomorrow still 1.0 L), outstanding
+  ₹127.50. Then reverted (1.0 L, pending). A December bill document now
+  exists for the test customer from this test (₹0), along with a "bill
+  ready" notification.
+- `shared/ssd_shared/test/bill_refresh_test.dart` (4). All suites pass.
+
 ## Device validation, 2 Dec 2026 (merged `main`, release APKs on the Redmi)
 
 - Firestore rules deployed (customer can't change `shift`; `shiftRequests`).
