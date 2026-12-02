@@ -998,6 +998,15 @@ every day's milk. They also said **do not delete anything**.
   https://play.google.com/store/apps/details?id=com.ssdfarm.customer /
   ...delivery). Only accounts on the "SSD Farm testers" list can join.
   SSD Farm Admin was still in review.
+- **Production releases submitted (all three apps)**: the developer account
+  (created 2018) is exempt from the 12-tester / 14-day rule, which only
+  applies to personal accounts created after Nov 2023, so Production was
+  open. Each app got a Production release `1.0.0 (3) - first public
+  release` (the same reviewed version 3 bundle, added from the library) with
+  full rollout to the countries set by the user, sent for review from
+  Publishing overview ("Changes in review"). Once Google approves, the
+  apps are public at https://play.google.com/store/apps/details?id=com.ssdfarm.customer
+  (and .delivery, .admin).
 - The blockers below were resolved for Customer and Delivery (kept for history):
 - Still blocking "Send for review" (user-only):
   1. App content → **Sign in details** for each app (the test mobile number
