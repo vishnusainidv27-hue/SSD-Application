@@ -46,6 +46,7 @@ class DeliveryModel {
     this.deliveryBoyId,
     this.markedAt,
     this.timeSlot = DeliverySlot.morning,
+    this.removed = false,
   })  : date = PriceModel.dateOnly(date),
         id = idFor(customerId, date, milkType, timeSlot);
 
@@ -54,6 +55,14 @@ class DeliveryModel {
   /// Callers that re-mark an existing row must pass its [timeSlot], or the
   /// mark lands on the wrong (morning) row.
   final DeliverySlot timeSlot;
+
+  /// True when this not-yet-delivered row no longer belongs on anyone's list:
+  /// the customer was deactivated, lost their delivery boy, or no longer takes
+  /// this milk line. Set by [DeliveryPlanningService.syncDeliveries] instead of
+  /// deleting the row, so nothing is ever lost; a removed row is kept as
+  /// `skipped` with quantity 0 and comes back if the customer is reactivated.
+  /// [FirestoreService]'s delivery reads hide removed rows.
+  final bool removed;
 
   double get amount => quantityLitres * rateApplied;
 
@@ -93,6 +102,7 @@ class DeliveryModel {
       deliveryBoyId: data['deliveryBoyId'] as String?,
       markedAt: (data['markedAt'] as Timestamp?)?.toDate(),
       timeSlot: DeliverySlot.fromName(data['timeSlot'] as String?),
+      removed: data['removed'] == true,
     );
   }
 
@@ -111,6 +121,7 @@ class DeliveryModel {
         'remark': remark,
         'deliveryBoyId': deliveryBoyId,
         'timeSlot': timeSlot.name,
+        'removed': removed,
         if (markStatus) 'markedAt': FieldValue.serverTimestamp(),
       };
 }

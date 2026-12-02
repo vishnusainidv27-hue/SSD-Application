@@ -312,27 +312,32 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         await widget.firestoreService.createCustomer(customer, subscriptions);
       }
 
-      // A start date that is today or earlier needs its delivery entries
-      // created from that date up to today (idempotent: existing rows, and
-      // any marks already made, are left alone).
+      // Update the delivery list straight away: rows already made for today
+      // and later take the new quantity, milk type, grade and delivery boy
+      // (rows already delivered, and past days, are left alone), and today's
+      // missing rows are created. A start date in the past also needs its
+      // earlier days created (idempotent: existing rows and marks are kept).
       final today = DateUtils.dateOnly(DateTime.now());
       final startChanged =
           _savedStartDate == null || _startDate != _savedStartDate;
-      if (startChanged &&
-          !_startDate.isAfter(today) &&
-          customer.assignedDeliveryBoyId != null) {
-        try {
-          await DeliveryPlanningService(
-            firestoreService: widget.firestoreService,
-            pricingService: widget.pricingService,
-          ).generateDeliveries(from: _startDate, to: today, customer: customer);
-        } catch (_) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('Saved, but the past delivery entries could not be '
-                  'created. Open Delivery tracking for those dates to finish.'),
-            ));
-          }
+      final planning = DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      );
+      try {
+        await planning.refreshCustomer(customer.id);
+        if (startChanged &&
+            _startDate.isBefore(today) &&
+            customer.assignedDeliveryBoyId != null) {
+          await planning.generateDeliveries(
+              from: _startDate, to: today, customer: customer);
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Saved, but the delivery list could not be updated. '
+                'Open Delivery tracking and tap Refresh to finish.'),
+          ));
         }
       }
       if (!mounted) return;

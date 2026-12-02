@@ -137,11 +137,23 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     try {
       await widget.firestoreService
           .setCustomerActive(customer.id, !customer.active);
-      _snack(deactivating
-          ? '${customer.name} deactivated.'
-          : '${customer.name} reactivated.');
     } catch (_) {
       _snack('Could not update ${customer.name}. Please try again.');
+      return;
+    }
+    try {
+      // Deactivated: today's and later unmarked rows leave the delivery list
+      // (kept in Firestore, not deleted). Reactivated: they come back.
+      await DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      ).refreshCustomer(customer.id);
+      _snack(deactivating
+          ? '${customer.name} deactivated and removed from the delivery list.'
+          : '${customer.name} reactivated and back on the delivery list.');
+    } catch (_) {
+      _snack('${customer.name} updated, but the delivery list could not be '
+          'refreshed. Open Delivery tracking and tap Refresh.');
     }
   }
 

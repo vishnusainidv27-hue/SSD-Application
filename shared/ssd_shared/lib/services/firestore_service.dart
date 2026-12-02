@@ -394,13 +394,24 @@ class FirestoreService {
         .where('customerId', isEqualTo: customerId)
         .snapshots()
         .map((snap) {
-      final list = [
-        for (final doc in snap.docs) DeliveryModel.fromFirestore(doc),
-      ];
+      final list = _visibleDeliveries(snap);
       list.sort((a, b) => a.date.compareTo(b.date));
       return list;
     });
   }
+
+  /// Delivery rows from [snap], without rows taken off the list by
+  /// [DeliveryPlanningService.syncDeliveries] (`removed`, e.g. a deactivated
+  /// customer). Every delivery read goes through this, so a removed row never
+  /// shows on the delivery boy's list, Admin tracking, history or reports, yet
+  /// stays in Firestore. Filtered here, not in the query, because older rows
+  /// have no `removed` field and an equality filter would skip them.
+  static List<DeliveryModel> _visibleDeliveries(
+          QuerySnapshot<Map<String, dynamic>> snap) =>
+      [
+        for (final doc in snap.docs)
+          if (doc.data()['removed'] != true) DeliveryModel.fromFirestore(doc),
+      ];
 
   // ------------------------------------------------------------------ bills
 
@@ -445,8 +456,7 @@ class FirestoreService {
       String deliveryBoyId, DateTime date) {
     return _deliveriesForDateQuery(deliveryBoyId, date)
         .snapshots()
-        .map((snap) =>
-            [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)]);
+        .map(_visibleDeliveries);
   }
 
   /// One-shot version of [watchDeliveriesForDate], for the delivery boy's
@@ -455,7 +465,7 @@ class FirestoreService {
   Future<List<DeliveryModel>> getDeliveriesForDate(
       String deliveryBoyId, DateTime date) async {
     final snap = await _deliveriesForDateQuery(deliveryBoyId, date).get();
-    return [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)];
+    return _visibleDeliveries(snap);
   }
 
   Query<Map<String, dynamic>> _deliveriesForDateQuery(
@@ -474,8 +484,7 @@ class FirestoreService {
         .collection(_deliveries)
         .where('date', isEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(date)))
         .snapshots()
-        .map((snap) =>
-            [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)]);
+        .map(_visibleDeliveries);
   }
 
   /// Delivery boy marks one entry delivered/not-delivered (with an optional
@@ -486,11 +495,16 @@ class FirestoreService {
   /// which is the delivery boy's "done / not done" tap, this is not restricted
   /// to those two statuses. `markedAt` is stamped only when the status is a
   /// real mark (not pending).
-  Future<void> saveDelivery(DeliveryModel delivery) => _db
-      .collection(_deliveries)
-      .doc(delivery.id)
-      .set(delivery.toMap(
-          markStatus: delivery.status != DeliveryStatus.pending));
+  ///
+  /// The row is stamped `adminEdited`, so
+  /// [DeliveryPlanningService.syncDeliveries] never overwrites Admin's own
+  /// correction with the subscription's plan.
+  Future<void> saveDelivery(DeliveryModel delivery) =>
+      _db.collection(_deliveries).doc(delivery.id).set({
+        ...delivery.toMap(
+            markStatus: delivery.status != DeliveryStatus.pending),
+        'adminEdited': true,
+      });
 
   Future<void> markDelivery(DeliveryModel delivery) {
     assert(delivery.status == DeliveryStatus.delivered ||
@@ -561,7 +575,7 @@ class FirestoreService {
         .where('date', isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
         .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
         .get();
-    return [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)];
+    return _visibleDeliveries(snap);
   }
 
   /// Every payment across all customers whose date falls in [from]–[to]

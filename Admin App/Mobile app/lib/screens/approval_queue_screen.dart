@@ -67,6 +67,16 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
         adminUid: widget.authService.currentUserId ?? '',
         note: note,
       );
+      if (approve) {
+        // An approved skip or quantity change also updates any row already
+        // made for that date. Best effort: the decision itself is saved.
+        try {
+          await DeliveryPlanningService(
+            firestoreService: widget.firestoreService,
+            pricingService: PricingService(),
+          ).refreshCustomer(request.customerId);
+        } catch (_) {}
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

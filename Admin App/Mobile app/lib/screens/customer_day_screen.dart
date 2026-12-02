@@ -190,12 +190,13 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
 
   // ----------------------------------------------- future: planned deliveries
 
-  DeliveryModel? _rowFor(MilkType milk, DeliverySlot slot) {
-    for (final r in _rows) {
-      if (r.milkType == milk && r.timeSlot == slot) return r;
-    }
-    return null;
-  }
+  /// Applies this day's exceptions to any entry already made for it (e.g. by
+  /// Admin opening Delivery tracking for that date), so the delivery list
+  /// always matches the plan. Entries Admin corrected by hand are kept.
+  Future<void> _syncDay() => DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      ).syncDeliveries(from: _day, to: _day, customer: widget.customer);
 
   Future<void> _futureSkip(PlannedDelivery p) => _run(() async {
         final uid = widget.authService.currentUserId;
@@ -209,8 +210,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
             approvedBy: uid,
           ),
         ]);
-        final row = _rowFor(p.milkType, p.slot);
-        if (row != null) await _setRow(row, status: DeliveryStatus.skipped, quantity: 0);
+        await _syncDay();
       }, 'Skipped for this day.');
 
   Future<void> _futureChangeQuantity(PlannedDelivery p) async {
@@ -229,8 +229,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           approvedBy: uid,
         ),
       ]);
-      final row = _rowFor(p.milkType, p.slot);
-      if (row != null) await _setRow(row, quantity: qty);
+      await _syncDay();
     }, 'Quantity changed for this day.');
   }
 
@@ -251,6 +250,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
         for (final e in mine) {
           await widget.firestoreService.deleteException(e.id);
         }
+        await _syncDay();
       }, 'Change removed.');
 
   // ------------------------------------------------------------------ build

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
+import 'customer_day_screen.dart';
+
 /// Admin's day-wise, society-wise, delivery-boy-wise view of today's (or any
 /// day's) deliveries, with a live totals dashboard (Requirements §4.4).
 ///
@@ -9,16 +11,24 @@ import 'package:ssd_shared/ssd_shared.dart';
 /// nothing creates a day's `deliveries` rows automatically at midnight — this
 /// screen generates them itself, once, the first time Admin opens it for a
 /// given day (and lets Admin re-run it with Refresh). It's safe to re-run:
-/// [DeliveryPlanningService] never overwrites a row that already exists.
+/// [DeliveryPlanningService] never overwrites a marked or Admin-corrected row.
+/// Unmarked rows from today on are synced to each customer's current setup
+/// (quantity, milk, delivery boy), and a deactivated customer's rows are
+/// hidden (flagged `removed`, never deleted).
 class DeliveryTrackingScreen extends StatefulWidget {
   const DeliveryTrackingScreen({
     super.key,
     required this.firestoreService,
     required this.planningService,
+    this.authService,
   });
 
   final FirestoreService firestoreService;
   final DeliveryPlanningService planningService;
+
+  /// Used by the day editor (who approved a change). Defaults to the signed-in
+  /// Firebase user.
+  final AuthService? authService;
 
   @override
   State<DeliveryTrackingScreen> createState() => _DeliveryTrackingScreenState();
@@ -84,19 +94,13 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     }
   }
 
-  /// Admin marks a delivery done (or not done) on the delivery boy's behalf,
-  /// for today or a past day. Future days can't be marked yet, and a skipped
-  /// day has nothing to deliver.
-  Future<void> _openMarkSheet(DeliveryModel d, String name) async {
+  /// Admin can change any row, on any date: quick Mark delivered / not
+  /// delivered for today and past days, and "Edit this day" (quantity, skip,
+  /// status, or planned changes for a future day) through [CustomerDayScreen].
+  Future<void> _openMarkSheet(
+      DeliveryModel d, String name, CustomerModel? customer) async {
     final today = DateUtils.dateOnly(DateTime.now());
-    if (d.date.isAfter(today)) {
-      _showMessage("Future deliveries can't be marked yet.");
-      return;
-    }
-    if (d.status == DeliveryStatus.skipped) {
-      _showMessage('$name skipped this day — nothing to mark.');
-      return;
-    }
+    final canMark = !d.date.isAfter(today);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -112,31 +116,58 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
               Text('${_milkLabel(d.milkType)} · ${d.quantityLitres} L · '
                   '${_dateFormat.format(d.date)}'),
               const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.of(sheetContext).pop();
-                  _mark(d, DeliveryStatus.delivered);
-                },
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Mark delivered'),
-              ),
-              const SizedBox(height: 8),
+              if (canMark) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _mark(d, DeliveryStatus.delivered);
+                  },
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Mark delivered'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    final reason = await _pickReason();
+                    if (reason != null) {
+                      _mark(d, DeliveryStatus.notDelivered, remark: reason);
+                    }
+                  },
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Mark not delivered…'),
+                ),
+                const SizedBox(height: 8),
+              ],
               OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.of(sheetContext).pop();
-                  final reason = await _pickReason();
-                  if (reason != null) {
-                    _mark(d, DeliveryStatus.notDelivered, remark: reason);
-                  }
-                },
-                icon: const Icon(Icons.cancel_outlined),
-                label: const Text('Mark not delivered…'),
+                onPressed: customer == null
+                    ? null
+                    : () {
+                        Navigator.of(sheetContext).pop();
+                        _openDay(customer, d.date);
+                      },
+                icon: const Icon(Icons.edit_calendar_outlined),
+                label: Text(canMark
+                    ? 'Edit this day (quantity, skip, status)…'
+                    : 'Edit this day (quantity, skip)…'),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _openDay(CustomerModel customer, DateTime date) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerDayScreen(
+        customer: customer,
+        date: date,
+        authService: widget.authService ?? AuthService(),
+        firestoreService: widget.firestoreService,
+        pricingService: widget.planningService.pricingService,
+      ),
+    ));
   }
 
   Future<String?> _pickReason() => showDialog<String>(
@@ -412,8 +443,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                           color: color),
                                     ),
                                     title: Text(customer?.name ?? d.customerId),
-                                    onTap: () => _openMarkSheet(
-                                        d, customer?.name ?? d.customerId),
+                                    onTap: () => _openMarkSheet(d,
+                                        customer?.name ?? d.customerId, customer),
                                     subtitle: Text(
                                       '${customer?.societyName ?? ''} · '
                                       '${_milkLabel(d.milkType)} · ${d.timeSlot.label} · '

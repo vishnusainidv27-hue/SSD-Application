@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/customer_model.dart';
+import '../models/delivery_exception_model.dart';
 import '../models/delivery_model.dart';
 import '../models/subscription_model.dart';
 import '../models/price_model.dart';
@@ -85,11 +86,18 @@ class DeliveryPlanningService {
   ///
   /// Each row is priced at the rate effective on its own day, so a backdated
   /// start is billed at the historical rate, not today's.
+  ///
+  /// Also runs [syncDeliveries] over the same range first, so rows that
+  /// already exist pick up any change to the customer (quantity, milk type,
+  /// grade, delivery boy, deactivation). [today] is only for tests.
   Future<int> generateDeliveries({
     required DateTime from,
     required DateTime to,
     CustomerModel? customer,
+    DateTime? today,
   }) async {
+    await syncDeliveries(
+        from: from, to: to, customer: customer, today: today);
     final first = PriceModel.dateOnly(from);
     final last = PriceModel.dateOnly(to);
     final customers =
@@ -146,5 +154,172 @@ class DeliveryPlanningService {
       await batch.commit();
     }
     return toCreate.length;
+  }
+
+  /// Call after anything about one customer changes (saved on Add/Edit,
+  /// deactivated or reactivated, a request approved, a day changed in the
+  /// calendar). Re-reads the customer, syncs every row from today onward that
+  /// was already made for them, and creates today's missing rows, so the
+  /// delivery boy's list is right straight away rather than only after Admin
+  /// next opens Delivery tracking. A deleted customer is left to the next
+  /// tracking refresh, which flags their rows as removed.
+  Future<void> refreshCustomer(String customerId, {DateTime? today}) async {
+    final customer = await firestoreService.getCustomer(customerId);
+    if (customer == null) return;
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    await syncDeliveries(
+      from: now,
+      to: PriceModel.dateOnly(DateTime(now.year + 1, now.month, now.day)),
+      customer: customer,
+      today: now,
+    );
+    await generateDeliveries(
+        from: now, to: now, customer: customer, today: now);
+  }
+
+  /// Brings rows that already exist in line with each customer's current
+  /// setup. Without this, a row made earlier in the day kept the old quantity,
+  /// milk type or delivery boy, and a deactivated customer stayed on the list.
+  ///
+  /// Only rows from [today] onward (within [from]–[to]) that still follow the
+  /// plan are touched: status pending or skipped, never marked by anyone
+  /// (`markedAt` empty) and not corrected by Admin (`adminEdited`, see
+  /// [FirestoreService.saveDelivery]). Delivered / not-delivered rows and
+  /// every past day are history and stay exactly as they are.
+  ///
+  /// Nothing is deleted. A row that no longer belongs on the list (customer
+  /// deactivated, deleted or without a delivery boy, or the milk line is no
+  /// longer subscribed) is flagged `removed` (status skipped, quantity 0, a
+  /// remark saying why), which hides it from every list. If the customer is
+  /// set up again, the same row is restored. Returns how many rows changed.
+  Future<int> syncDeliveries({
+    required DateTime from,
+    required DateTime to,
+    CustomerModel? customer,
+    DateTime? today,
+  }) async {
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    var first = PriceModel.dateOnly(from);
+    if (first.isBefore(now)) first = now;
+    final last = PriceModel.dateOnly(to);
+    if (first.isAfter(last)) return 0;
+
+    // One customer: all their rows (single-field query, matches the rules).
+    // Everyone: a single date-range query. Neither needs a composite index.
+    Query<Map<String, dynamic>> query = _db.collection(_deliveries);
+    query = customer != null
+        ? query.where('customerId', isEqualTo: customer.id)
+        : query
+            .where('date',
+                isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(first))
+            .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(last));
+    final snap = await query.get();
+    final rows = [
+      for (final doc in snap.docs)
+        if (_followsPlan(doc.data(), first, last)) doc,
+    ];
+    if (rows.isEmpty) return 0;
+
+    final customers = customer != null
+        ? {customer.id: customer}
+        : {for (final c in await firestoreService.getAllCustomers()) c.id: c};
+    final subsCache = <String, List<SubscriptionModel>>{};
+    final exceptionsCache = <String, List<DeliveryExceptionModel>>{};
+    final priceCache = <String, List<PriceModel>>{};
+    final updates = <DocumentReference<Map<String, dynamic>>,
+        Map<String, dynamic>>{};
+
+    for (final doc in rows) {
+      final row = DeliveryModel.fromFirestore(doc);
+      final c = customers[row.customerId];
+      String? removedBecause;
+      PlannedDelivery? item;
+      if (c == null) {
+        removedBecause = 'customer deleted';
+      } else if (!c.active) {
+        removedBecause = 'customer deactivated';
+      } else if (c.assignedDeliveryBoyId == null) {
+        removedBecause = 'no delivery boy assigned';
+      } else {
+        final subs =
+            subsCache[c.id] ??= await firestoreService.getSubscriptions(c.id);
+        final exceptions = exceptionsCache[c.id] ??=
+            await firestoreService.watchExceptions(c.id).first;
+        item = plannedDeliveriesForDate(
+          subscriptions: subs,
+          exceptions: exceptions,
+          date: row.date,
+        )
+            .where((p) => p.milkType == row.milkType && p.slot == row.timeSlot)
+            .firstOrNull;
+      }
+
+      final Map<String, dynamic> want;
+      if (c == null || item == null) {
+        want = {
+          'status': DeliveryStatus.skipped.name,
+          'quantityLitres': 0,
+          'removed': true,
+          'remark': 'Removed from list: ${removedBecause ?? 'milk changed'}',
+        };
+      } else {
+        final cacheKey = '${item.milkType.name}|${item.grade}';
+        final prices = priceCache[cacheKey] ??=
+            await pricingService.pricesFor(item.milkType, grade: item.grade);
+        want = {
+          'status': (item.skipped
+                  ? DeliveryStatus.skipped
+                  : DeliveryStatus.pending)
+              .name,
+          'quantityLitres': item.skipped ? 0 : item.quantityLitres,
+          'grade': item.grade,
+          'rateApplied':
+              PricingService.rateFor(prices, row.date)?.ratePerLitre ?? 0,
+          'deliveryBoyId': c.assignedDeliveryBoyId,
+          'removed': false,
+          'remark': null,
+        };
+      }
+      final data = doc.data();
+      if (want.entries.any((e) => !_same(data[e.key], e.value))) {
+        updates[doc.reference] = want;
+      }
+    }
+
+    final refs = updates.keys.toList();
+    for (var i = 0; i < refs.length; i += _batchSize) {
+      final batch = _db.batch();
+      for (final ref in refs.skip(i).take(_batchSize)) {
+        batch.update(ref, updates[ref]!);
+      }
+      await batch.commit();
+    }
+    return refs.length;
+  }
+
+  /// A row the sync may update: dated within [first]–[last], not yet marked
+  /// by anyone, and not corrected by Admin.
+  static bool _followsPlan(
+      Map<String, dynamic> data, DateTime first, DateTime last) {
+    final date = data['date'] as Timestamp?;
+    if (date == null) return false;
+    final day = PriceModel.dayFromTimestamp(date);
+    if (day.isBefore(first) || day.isAfter(last)) return false;
+    final status = data['status'] as String?;
+    return data['markedAt'] == null &&
+        data['adminEdited'] != true &&
+        (status == null ||
+            status == DeliveryStatus.pending.name ||
+            status == DeliveryStatus.skipped.name);
+  }
+
+  /// Field equality that treats 1 and 1.0 as equal, and a missing `removed`
+  /// as false.
+  static bool _same(Object? stored, Object? wanted) {
+    if (stored is num && wanted is num) {
+      return stored.toDouble() == wanted.toDouble();
+    }
+    if (wanted == false && stored == null) return true;
+    return stored == wanted;
   }
 }

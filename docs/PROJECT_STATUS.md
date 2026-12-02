@@ -910,6 +910,96 @@ Admin**, with cleaner package IDs.
   fallback, since no keystore exists yet).
 - **Left open**: everything in the release checklist under "What's PENDING".
 
+## What's DONE — post-launch: delivery list follows customer changes; Admin edits any day (2 Dec 2026)
+
+Branch `fix/delivery-list-sync` (cut from `feature/admob-banners`). The user
+reported: changing a customer's quantity or milk type didn't change the daily
+delivery list, a deactivated customer stayed on it, and Admin couldn't edit
+every day's milk. They also said **do not delete anything**.
+
+- **Cause**: `generateDeliveries` only *created* missing rows and never touched
+  an existing one. Today's rows (made when Admin opened Delivery tracking)
+  kept the old quantity, milk type, grade and delivery boy, and a deactivated
+  customer's rows stayed.
+- **Fix: `DeliveryPlanningService.syncDeliveries`**. It brings existing rows
+  from **today onward** in line with the customer's current setup: quantity,
+  grade and rate, delivery boy, and approved skips and quantity changes. It
+  only touches rows that still follow the plan: status pending or skipped,
+  no `markedAt`, and no `adminEdited`. Delivered or not-delivered rows,
+  Admin's own corrections and **every past day are never changed**.
+- **Nothing is deleted.** A row that no longer belongs on the list (customer
+  deactivated or deleted, no delivery boy, or that milk line is no longer
+  subscribed) gets the new `removed: true` field (`DeliveryModel.removed`),
+  plus status skipped, quantity 0 and a remark such as "Removed from list:
+  customer deactivated". Every `FirestoreService` delivery read filters out
+  removed rows in code: the boy's list, Admin tracking, customer history and
+  reports. Older rows have no `removed` field, so a query filter would miss
+  them. Reactivating the customer restores the same row.
+- **When it runs**: `generateDeliveries` syncs first, which covers tracking
+  open and Refresh. The new `refreshCustomer(id)` (sync today through a year
+  ahead, then create today's missing rows) runs after saving on Add/Edit
+  customer, after deactivate or reactivate in the customer list, after
+  approving a request, and after future-day skips and quantity changes in the
+  day editor (which now sync instead of hand-editing the row, so removing a
+  skip also restores the row).
+- **`saveDelivery` now stamps `adminEdited: true`**, so a hand correction
+  (for example 3 L for one day) is never overwritten by the plan.
+- **Admin can edit any day from Delivery tracking**: tapping a row on any date
+  and in any status (skipped or future included) opens a sheet. On today and
+  past days it has quick Mark delivered / Mark not delivered, and it always
+  has **Edit this day**, which opens `CustomerDayScreen` (quantity, skip,
+  status, or planned changes for a future day). Before, future and skipped
+  rows could not be opened.
+- Tests: `shared/ssd_shared/test/delivery_sync_test.dart` (7). Covered:
+  quantity change, milk type change, deactivate and reactivate, delivery boy
+  change, delivered / Admin-edited / past rows untouched, an approved skip
+  added and removed, and a tracking refresh hiding a deactivated customer.
+  `ssd_shared` has 102 tests; Admin 10, Customer 6 and Delivery Boy 9 tests
+  pass; all five packages analyze clean.
+- **Not verified on a phone yet.** Rows created before this change that Admin
+  had edited by hand have no `adminEdited` flag. For those, only an unmarked
+  row dated today or later could be re-synced to the plan.
+- **Left open**: a deleted customer's rows are flagged removed only on the
+  next tracking open or Refresh (there's no customer left to re-read).
+  Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
+  customers on Add/Edit and their rows follow.
+
+## What's DONE — post-launch: delivery list stays in sync with customer changes
+
+Branch `fix/delivery-list-sync` (on top of `feature/admob-banners`). Written
+by the user in a separate editor session; Claude Code reviewed it, ran analyze
+and tests and committed it on 2 Dec 2026, at the user's request ("it's mine,
+finish & include it").
+
+- Problem: a delivery row made earlier in the day kept its old quantity,
+  milk, grade or delivery boy after Admin edited the customer, and a
+  deactivated customer stayed on the delivery boy's list until Admin next
+  opened Delivery tracking.
+- `DeliveryPlanningService.syncDeliveries(from, to, customer?)` brings
+  existing rows from today onward in line with the current plan. It only
+  touches rows that still follow the plan: pending or skipped, never marked
+  (`markedAt` empty) and not `adminEdited`. Delivered, not-delivered and past
+  rows are history and never change. `generateDeliveries` runs it first.
+- Nothing is deleted. A row that no longer belongs (customer deleted,
+  deactivated or without a delivery boy, or the milk line is gone) gets
+  `removed: true`, status skipped, quantity 0 and a remark. It comes back if
+  the customer is set up again. `FirestoreService._visibleDeliveries` hides
+  removed rows from every read (delivery list, tracking, history, reports).
+- `refreshCustomer(id)` = sync from today for a year, plus create today's
+  missing rows. Called after add/edit customer, approving a request, and
+  deactivate/reactivate.
+- `saveDelivery` (Admin's manual correction) stamps `adminEdited: true`, so
+  the sync never overwrites it.
+- Delivery tracking: the row sheet now offers "Edit this day" (opens
+  `CustomerDayScreen`) for any date; marking stays today and earlier.
+  `CustomerDayScreen` applies a day's skip or quantity change through the sync.
+- Tests: `shared/ssd_shared/test/delivery_sync_test.dart` (7 tests). All 102
+  shared tests and 10 Admin tests pass; analyze is clean in all 5 packages.
+  No Firestore rule change is needed (Admin can write any delivery field).
+- Left open: a row Admin corrected by hand (`adminEdited`) no longer follows
+  later planned changes for that same day. This is intentional (Admin's
+  correction wins), but worth knowing.
+
 ## IN PROGRESS: post-launch, AdMob banner ads (all 3 Android apps)
 
 Branch `feature/admob-banners` (cut from `feature/play-store-release`). The
