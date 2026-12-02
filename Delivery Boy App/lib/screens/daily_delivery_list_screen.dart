@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ssd_ads/ssd_ads.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -48,9 +49,71 @@ Color _statusColor(BuildContext context, DeliveryStatus s) {
   };
 }
 
+class _ProgressHeader extends StatelessWidget {
+  const _ProgressHeader({required this.completed, required this.total});
+
+  final int completed;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = total == 0 ? 0.0 : completed / total;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppTheme.brandNavy,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    value: progress,
+                    strokeWidth: 4,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    valueColor:
+                        const AlwaysStoppedAnimation(AppTheme.brandGold),
+                  ),
+                  Icon(Icons.local_shipping_outlined,
+                      color: Colors.white.withValues(alpha: 0.9), size: 20),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$completed of $total delivered',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    "Today's route",
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: Colors.white.withValues(alpha: 0.8)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
   final _searchController = TextEditingController();
   String _query = '';
+  DeliverySlot? _slot;
   bool _busyId(String id) => _busy.contains(id);
   final Set<String> _busy = {};
 
@@ -66,7 +129,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
   Future<List<DeliveryListEntry>> _joinCustomers(
       List<DeliveryModel> deliveries) async {
     final customers = await Future.wait([
-      for (final d in deliveries) widget.firestoreService.getCustomer(d.customerId),
+      for (final d in deliveries)
+        widget.firestoreService.getCustomer(d.customerId),
     ]);
     return [
       for (var i = 0; i < deliveries.length; i++)
@@ -77,8 +141,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
 
   Future<void> _navigate(CustomerModel customer) async {
     if (!customer.hasLocation) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No map location saved for this customer.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No map location saved for this customer.')));
       return;
     }
     final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query='
@@ -101,6 +165,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         rateApplied: e.delivery.rateApplied,
         status: DeliveryStatus.delivered,
         deliveryBoyId: widget.deliveryBoyId,
+        timeSlot: e.delivery.timeSlot,
       ));
     } catch (_) {
       if (mounted) {
@@ -129,6 +194,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         status: DeliveryStatus.notDelivered,
         remark: remark,
         deliveryBoyId: widget.deliveryBoyId,
+        timeSlot: e.delivery.timeSlot,
       ));
     } catch (_) {
       if (mounted) {
@@ -169,7 +235,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                       Text(
-                        '${_milkLabel(e.delivery.milkType)} · '
+                        '${_milkLabel(e.delivery.milkType)} · ${e.delivery.timeSlot.label} · '
                         '${e.delivery.quantityLitres} L',
                       ),
                     ],
@@ -185,7 +251,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
             if (e.delivery.remark != null && e.delivery.remark!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(e.delivery.remark!, style: theme.textTheme.bodySmall),
+                child:
+                    Text(e.delivery.remark!, style: theme.textTheme.bodySmall),
               ),
             const SizedBox(height: 8),
             if (!actionable)
@@ -247,7 +314,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         title: const Text('Today\'s deliveries'),
         actions: [
           NotificationCentre(
-              userId: widget.deliveryBoyId, firestoreService: widget.firestoreService),
+              userId: widget.deliveryBoyId,
+              firestoreService: widget.firestoreService),
           IconButton(
             tooltip: 'Summary',
             icon: const Icon(Icons.summarize_outlined),
@@ -258,6 +326,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
               ),
             )),
           ),
+          const AdPrivacyOptionsButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout),
@@ -269,11 +338,9 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
         stream: _deliveries,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Could not load your list. Check your connection.'),
-              ),
+            return const EmptyState(
+              icon: Icons.error_outline,
+              message: 'Could not load your list. Check your connection.',
             );
           }
           if (!snapshot.hasData) {
@@ -286,49 +353,75 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
               final all = joinSnap.data!;
-              final shown = filterDeliveryEntries(all, query: _query);
+              final shown =
+                  filterDeliveryEntries(all, query: _query, slot: _slot);
               final grouped = groupBySocietyAndBlock(shown);
+
+              final completed = all
+                  .where((e) => e.delivery.status == DeliveryStatus.delivered)
+                  .length;
+              final actionableTotal = all
+                  .where((e) => e.delivery.status != DeliveryStatus.skipped)
+                  .length;
 
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.md,
+                        AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+                    child: _ProgressHeader(
+                        completed: completed, total: actionableTotal),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
                     child: TextField(
                       controller: _searchController,
                       onChanged: (v) => setState(() => _query = v),
                       decoration: const InputDecoration(
                         hintText: 'Search society or customer name',
                         prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+                    child: Row(children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: _slot == null,
+                        onSelected: (_) => setState(() => _slot = null),
+                      ),
+                      for (final s in DeliverySlot.values) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        ChoiceChip(
+                          label: Text(s.label),
+                          selected: _slot == s,
+                          onSelected: (_) => setState(() => _slot = s),
+                        ),
+                      ],
+                    ]),
+                  ),
                   Expanded(
                     child: all.isEmpty
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text(
+                        ? const EmptyState(
+                            icon: Icons.local_shipping_outlined,
+                            message:
                                 'No deliveries assigned for today. Ask Admin '
                                 'to check your assigned customers, or that '
                                 "today's list has been generated.",
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
                           )
                         : shown.isEmpty
-                            ? const Center(child: Text('No matches.'))
+                            ? const EmptyState(
+                                icon: Icons.search_off, message: 'No matches.')
                             : ListView(
                                 children: [
                                   for (final society in grouped.keys) ...[
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                          16, 12, 16, 4),
-                                      child: Text(society,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium),
-                                    ),
+                                    SectionHeader(society,
+                                        icon: Icons.apartment_outlined,
+                                        topGap: society == grouped.keys.first),
                                     for (final block
                                         in grouped[society]!.keys) ...[
                                       Padding(
@@ -337,7 +430,9 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen> {
                                         child: Text('Block $block',
                                             style: Theme.of(context)
                                                 .textTheme
-                                                .labelLarge),
+                                                .labelLarge
+                                                ?.copyWith(
+                                                    color: AppTheme.brandGold)),
                                       ),
                                       for (final e in grouped[society]![block]!)
                                         _tile(e),

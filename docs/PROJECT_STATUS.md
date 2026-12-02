@@ -39,6 +39,10 @@ Companion docs in this same `docs/` folder:
   it with `AuthService.changeUserPassword` — which always works because Admin is
   the only one who ever sets or knows the current password. Self-service reset is
   a future upgrade path only if the project moves to Blaze and adds SMS.
+  - **Deleting a login also needs the user's current password** (same reason as
+    Reset Password above: a client can't delete another user's Auth account, so
+    the app signs in as them first). If Admin no longer knows a password, the
+    login can only be removed in the Firebase Console (a user-only action).
   - **Enforcement caveat (accepted risk, not a gap to fix)**: this rule is
     enforced only by the app never exposing a change-password UI to non-admin
     users. Firebase Auth has no equivalent of Firestore security rules, so
@@ -69,6 +73,11 @@ Companion docs in this same `docs/` folder:
   the whole app color scheme from colors sampled off this logo — see Phase 8's
   entry below for the exact hex values and how each app's icon was built from
   it. Do not use any other color palette or logo without the user's say-so.
+- **UI/design**: `docs/DESIGN_SYSTEM.md` is the reference for how every screen
+  should look (colors, spacing, component theme, shared `SectionHeader`/
+  `EmptyState`/`NotificationCentre` widgets, the home-screen layout pattern).
+  Read it before touching any screen's layout or styling — see the "UI/design
+  polish pass" entry below for what it replaced and why.
 
 ---
 
@@ -82,6 +91,14 @@ Companion docs in this same `docs/` folder:
     `$env:NODE_OPTIONS="--dns-result-order=ipv4first"` in the terminal first.
     (Worth making this a permanent User environment variable if it keeps
     coming up.)
+- **Release build crashes at launch with "Failed to create an instance of
+  androidx.work.impl.WorkDatabase"** (found 1 Dec 2026 after adding AdMob):
+  google_mobile_ads pulls in WorkManager, whose Room database is created by
+  reflection, and R8 strips `WorkDatabase_Impl` in release builds. Debug builds
+  are fine, so only a release APK on a real phone shows it. Fixed by
+  `android/app/proguard-rules.pro` (keep `RoomDatabase` subclasses and
+  `WorkDatabase_Impl`), wired into the release buildType in each app's
+  `build.gradle.kts`. Any new app folder that uses ads needs the same file.
 - **Kotlin "Could not close incremental caches" build failure** (seen with
   `share_plus`): the project is on `E:` while the pub cache is on `C:`, and Kotlin
   incremental compilation breaks across drives. Fixed by `kotlin.incremental=false`
@@ -184,9 +201,9 @@ What's built (all in `Admin App/Mobile app` + `shared/ssd_shared`):
   - **Left open / deferred**: the delivery-boy/route filter and default
     delivery-boy assignment (needs delivery-boy management, Phase 6); delivery
     frequency other than daily, time slot, and the advance date-exceptions
-    calendar (Phase 3 / later); customer *delete* (not built — deactivate
-    instead; a client can't delete another user's Auth account anyway); address
-    search on the map picker (would need Places API).
+    calendar (Phase 3 / later); address search on the map picker (would need
+    Places API). (Customer/user *delete* was deferred here and has since been
+    built — see "post-launch: delete and recreate a user" below.)
   - **Needs the user**: a Google Maps API key (Google Cloud Console) — see the
     setup note under "Environment gotchas". Without it the map shows blank.
   - Reset Password asks Admin to type the customer's *current* password
@@ -470,6 +487,669 @@ a store submission (all of it requires the user, not further coding).
   PDF/Excel export (already flagged in Phase 7); Storage-dependent features
   (still on hold, see below).
 
+## What's DONE — post-launch: Android release signing prep + UI/design polish
+
+Two pieces of work after all 8 phases were confirmed — neither maps to a
+numbered Development Plan phase, so neither used a `feature/phase-n-...`
+branch: the signing prep was committed straight to `develop` (small, inert
+until a keystore exists); the UI polish used `feature/ui-design-polish`.
+
+- **Android release signing**: `Admin App/Mobile app/android/app/build.gradle.kts`
+  now reads `android/key.properties` if present and signs release builds
+  with it, falling back to the debug key otherwise (unchanged from before).
+  Verified both paths: `flutter build apk --debug` (no keystore) and
+  `flutter build appbundle --release` (also no keystore — confirms the
+  fallback itself works end-to-end, producing a real, installable `.aab`).
+  Only the keystore file itself is still missing — see the release-readiness
+  checklist below; Claude Code deliberately doesn't generate that.
+- **UI/design polish pass** — see `docs/DESIGN_SYSTEM.md` for the reference
+  going forward:
+  - `AppTheme` gained a full Material 3 component theme (AppBar, Card,
+    buttons, chips, inputs, dividers, dialogs, snackbars, nav rail) built
+    from the brand palette, plus an `AppSpacing` scale (`xs`/`sm`/`md`/`lg`/
+    `xl` = 4/8/16/24/32) — most of the visual improvement is "free" via
+    inheritance, no per-screen changes needed.
+  - New shared widgets: `SectionHeader` (a consistent titled-section header,
+    replacing every screen's ad hoc version) and `EmptyState` (a consistent
+    "nothing here"/"couldn't load this" placeholder, replacing bare
+    `Center(child: Text(...))`). Both are used throughout Admin, Customer and
+    Delivery Boy — forms, reports, lists.
+  - The three apps' home/landing screens were redesigned around a shared
+    pattern: a navy header card (greeting or live status) + grouped, titled
+    sections below it. `AdminHomeScreen` in particular went from a flat list
+    of buttons to a 2-column grid of icon tiles grouped into "Customers &
+    delivery" / "Pricing & reports" / "Account".
+  - Status colors (delivered/approved = green, not-delivered/rejected = red,
+    skipped = gray, pending = navy) are now explicitly documented as a
+    standing `colorScheme` convention (`tertiary`/`error`/`outline`/`primary`)
+    rather than something each screen happened to do the same way.
+  - Verified: all four packages analyze clean, all 74 existing tests still
+    pass (no logic changed, only presentation), and both the Admin mobile app
+    (`flutter build apk --debug`) and Admin Web app (`flutter build web`)
+    build successfully afterward.
+  - **Left open**: the six Report screens' internal layout (lists, filter
+    chips) wasn't individually redesigned beyond inheriting the new theme —
+    reasonable given they're dense data screens rather than a first-impression
+    surface; revisit if the user wants further polish there specifically.
+
+## What's DONE — post-launch: Customer App self-service profile
+
+Also on `feature/ui-design-polish` (no dedicated phase branch — small,
+additive feature on top of the UI polish work).
+
+- Customers can now view and edit their own profile from a new "My profile"
+  entry point (AppBar icon on `CustomerHomeScreen`, and the header avatar is
+  tappable too): `ProfileScreen` (view) → `EditProfileScreen` (edit), backed
+  by `FirestoreService.updateOwnProfile`.
+- Editable: name, alternate mobile number, and every address field (society,
+  block, floor, flat, landmark, final address). **Locked, by design, and
+  never shown as editable anywhere in this flow**: mobile number (the login
+  id) and password — both remain Admin-only, consistent with the project's
+  existing no-self-service-password decision. Enforced in two independent
+  places: the UI simply never renders an edit control for them, and the
+  Firestore rule for `customers/{id}` update rejects any write where
+  `mobile`, `active`, `assignedDeliveryBoyId` or `milkTypes` differ from the
+  stored values (deployed to `ssd-farm`).
+- `CustomerAvatar` (promoted to `ssd_shared` so Admin's `CustomerListScreen`
+  reuses it too) shows the customer's initial in a navy circle.
+- **Profile photo upload was built, then deliberately removed** before
+  merging: `image_picker` plus a base64-in-Firestore encode/decode path were
+  implemented and briefly working, but the user asked to drop it and ship
+  the rest ("leave image update, but done other required facilities").
+  Rolled back cleanly — no dead code left behind: `image_picker` dependency
+  removed from the Customer App, `CustomerModel.profilePhotoBase64` field
+  removed entirely (model/`fromFirestore`/`toMap`/`copyWith` all
+  simplified back down), `CustomerAvatar` back to initials-only, iOS
+  `Info.plist` usage-description keys reverted. If photo upload is wanted
+  later, it still needs the same Blaze-plan-vs-base64 trade-off call — see
+  the Storage/photo-upload bullet under Pending.
+- Verified: `shared/ssd_shared` (54 tests) and Customer App both analyze and
+  test clean after the removal.
+- Confirmed by the user on their Redmi Note 9 Pro Max: view, edit and save
+  all work end-to-end.
+
+## What's DONE — post-launch: fixed unreadable unselected filter chips (all 3 apps)
+
+Also on `feature/ui-design-polish`. Found and fixed after the user reported
+unselected filter chips (society/status/milk-type filters, report screens,
+customer list, delivery tracking) showing white text on a near-white
+background — unreadable.
+
+- **Root cause**: `AppTheme.light.chipTheme.labelStyle` was set to a
+  `TextStyle(fontWeight: FontWeight.w500)` with no explicit `color`. Flutter's
+  `Chip`/`ChoiceChip`/`FilterChip` all use `chipTheme.labelStyle` as-is
+  whenever it's non-null, which **skips** Material 3's own built-in
+  selected/unselected label-color logic entirely. With no color of its own,
+  the label fell back to the ambient `DefaultTextStyle`, which is not
+  guaranteed to be a dark, readable color in every context — hence
+  white-on-white for unselected chips everywhere in the app.
+- **Fix**: `shared/ssd_shared/lib/theme/app_theme.dart` — `chipTheme.labelStyle`
+  now sets `color` to a `WidgetStateColor.resolveWith(...)`: navy when
+  unselected, white when selected (matching the navy `selectedColor` fill).
+  Because this lives in the one shared `AppTheme`, the fix applies everywhere
+  at once — no per-screen changes needed. See `docs/DESIGN_SYSTEM.md` §4 for
+  the documented rule this establishes (never give a chip a colorless
+  `labelStyle`).
+- Also checked for the same "colorless-style-hides-behind-ambient-text"
+  pattern elsewhere (buttons, dropdowns, popup menus, `TabBar`,
+  `SegmentedButton`, plain status `Chip`s in the Delivery Boy app) — nothing
+  else was affected; every other hardcoded `Colors.white` usage found was
+  already paired with an intentionally dark (navy) background.
+- Verified: all four packages (`ssd_shared`, Admin Mobile, Admin Web,
+  Customer App, Delivery Boy App) analyze clean after the change.
+- **New standing rule** (added to `CLAUDE.md`): every piece of work — not
+  just phase completions — must be reflected in `docs/PROJECT_STATUS.md` (and
+  `docs/DESIGN_SYSTEM.md` when it's a UI/theme change) in the same or next
+  commit, without waiting to be asked. This entry is itself the first
+  application of that rule.
+
+## What's DONE — post-launch: delete and recreate a user (Admin-only)
+
+On `feature/admin-user-delete-recreate` (branched from `feature/ui-design-polish`,
+since `develop` predates the post-launch work). Requested so Admin can remove a
+login that is no longer needed and create the same person again with the same
+mobile number.
+
+- **Delete** = the user's Auth login, `users/{uid}` profile, `customers/{uid}`
+  profile and both `subscriptions` docs. **Kept on purpose**: `deliveries`,
+  `bills`, `payments` and `deliveryExceptions` (financial and audit history).
+- **Current password required.** Deleting another user's Auth account needs the
+  Admin SDK, which Spark doesn't have. The app signs in as the user on a
+  temporary FirebaseApp (same pattern as Reset Password), then deletes that
+  signed-in user. Consequence: Admin must know the password — see the
+  "Passwords are Admin-only" decision above.
+- **Order, so a failure never leaves a half-deleted user without a retry path**:
+  profile docs are deleted first (one batch). If that fails nothing has changed.
+  Then the Auth account is deleted. If only that last step fails, the account is
+  left without a profile, can't sign in (no role), and retrying the delete with
+  the same password removes it.
+- **Self-delete is blocked** in `AuthService.deleteUserAccount` (throws
+  `StateError`) and the UI hides delete on Admin's own row.
+- **Recreate** = the existing flows, no change needed: Create login (delivery
+  boy / admin) or Add customer (customer). Because the Auth account is new, it
+  gets a **new uid**. Old deliveries, bills and payments stay attached to the
+  old uid, so they do not reappear on the recreated customer.
+- **Where to delete**: new "Users & logins" screen (Admin home → Account, and
+  the Admin Web nav rail) lists every login by role, with a delete action; the
+  customer list's row menu also has "Delete login". Both use the same
+  `widgets/delete_user_dialog.dart` (red destructive button, current-password
+  field, explicit warning about what is kept).
+- Shared: `AuthService.deleteUserAccount`, `FirestoreService.deleteUserProfile`,
+  `FirestoreService.watchAllUsers`, new `UserAccountModel`.
+  No Firestore rule changes were needed — the existing Admin-only write rules
+  already allow deleting `users`, `customers` and `subscriptions`.
+- Tests: `shared/ssd_shared/test/user_deletion_test.dart` (3 — profile removal
+  leaves other users alone, history is kept, Users list sorted and complete).
+  The Auth half (`deleteUserAccount`) talks to live Firebase Auth and has no unit
+  test; it was not run on a device yet.
+- Verified: `ssd_shared` (63 tests), Admin Mobile (10 tests) pass;
+  `flutter analyze` clean for ssd_shared, Admin Mobile and Admin Web.
+- **Follow-up (same branch): Delivery boys screen.** Delivery boys were only
+  visible inside Users & logins and the customer form dropdown, with no way to
+  edit or remove them. New **Delivery boys** screen (Admin home → Customers &
+  delivery, and the Admin Web nav rail) lists every boy with: Edit name
+  (`FirestoreService.updateUserName`), Reset password (same dialog and
+  copy/share step as customers), Deactivate / Reactivate
+  (`FirestoreService.setUserActive`, which blocks sign-in via `isActiveUser()`),
+  Delete login (same flow as above), and an **Add delivery boy** button that
+  opens Create login with the role preset (`CreateLoginScreen.initialRole`).
+  `reset_password_dialog.dart` now takes a name and mobile rather than a
+  `CustomerModel`, so both screens share it.
+  - **Mobile number is not editable.** It is the login id and is baked into the
+    Firebase Auth address, so a changed number means a new account (delete, then
+    recreate). Edit-name covers the display name.
+  - Tests: `shared/ssd_shared/test/user_deletion_test.dart` now also covers
+    rename (trims, keeps role and mobile) and activate/deactivate (5 tests in
+    total for this feature).
+- **Fix: customers created via Create login were invisible.** Create login wrote
+  only a `users` doc, but the Customers list reads `customers`, so a customer
+  created there never appeared and had no Edit. Create login now also writes a
+  `customers` profile (name, mobile, blank address, no milk type) when the role
+  is customer, so the customer shows in Customers and can be completed with
+  Edit (address, map pin, milk type). If that profile write fails, the new login
+  is deleted again (`deleteUserAccount` with the password just typed), so no
+  half-made account is left. Customers created **before** this fix have a login
+  but no profile: delete them from Users & logins and recreate them.
+- **Mobile numbers are exactly 10 digits, app-wide.** Every mobile field (login
+  screen, Create login, Add/Edit customer, Customer App alternate number) only
+  accepts digits, caps input at 10, and validates exactly 10. The alternate
+  number is optional but, if entered, must be 10 digits too. The rule lives in
+  `AuthService.validateMobileNumber` / `validateOptionalMobileNumber` (shared).
+  `AuthService.normalizeMobile` still keeps the last 10 digits, so existing data
+  is unaffected. Tests: `shared/ssd_shared/test/mobile_validation_test.dart`.
+- **Backdated milk start + Admin marking.**
+  - **Milk starts from** date on Add/Edit customer (above the milk type
+    section). Defaults to today; can be any date up to **366 days back**, or in
+    the future. Stored as each subscription's `startDate`, which the planner
+    already honours.
+  - Saving a start that is today or earlier, with a delivery boy assigned, runs
+    `DeliveryPlanningService.generateDeliveries(from: start, to: today,
+    customer:)`. That creates each missing day's `deliveries` row at **that
+    day's** rate, so a mid-range price change is billed correctly. Existing rows
+    and marks are never overwritten. Moving the start later does not delete
+    earlier rows.
+  - **Admin can mark deliveries** on Delivery tracking: tap a row → Mark
+    delivered, or Mark not delivered with a reason (the same four reasons the
+    Delivery Boy App uses). Today and past days only; future days and skipped
+    days can't be marked. Uses the existing `markDelivery`, so bills pick it up
+    automatically.
+  - **Open decision (needs the user):** backdated days are created as
+    **pending**, and bills only count delivered rows. So a customer started in
+    the past must have each of those days marked, or they are billed as zero.
+    Options: (a) keep as is and mark each day by hand; (b) add a bulk "mark all
+    pending days up to today as delivered" action per customer, which saves
+    time but assumes every past day was delivered; (c) a range picker to mark
+    a block of days at once. Not yet built.
+  - Tests: `shared/ssd_shared/test/backdated_start_test.dart` (3 — one row per
+    day at the correct rate across a price change, idempotent with existing
+    marks, no delivery boy → no rows).
+- **Delivery slots: Morning (default) / Evening, chosen per milk line, app-wide.**
+  - A customer's milk is set as **lines**: one subscription per milk type per
+    slot, each with its own quantity. Example: cow 1 L in the morning and
+    buffalo 0.5 L in the evening, or both milk types in the morning only. Admin
+    sets this on Add/Edit customer, under a Morning delivery and an Evening
+    delivery section, each with Cow / Buffalo, grade and quantity.
+  - There is no "Both" option and no quantity splitting. Each line is delivered
+    at the quantity chosen for it, so the billing question from the earlier
+    "both" design no longer arises.
+  - Stored as `timeSlot` ('morning' or 'evening') on each subscription. Morning
+    keeps the original subscription id (`<customerId>_<milkType>`), and evening
+    adds `_evening`, so existing data still matches. Records written before this
+    feature read back as morning.
+  - Each `deliveries` row has a `timeSlot` and the same id scheme. **Every place
+    that marks a delivery must pass the row's `timeSlot`**, or the mark lands on
+    the morning row. Fixed in Admin tracking and both Delivery Boy mark buttons,
+    and covered by `shared/ssd_shared/test/delivery_slot_test.dart`.
+  - Shown on Admin tracking, the Delivery Boy list, the Customer dashboard
+    ("Cow: 1 L (Morning)") and delivery history.
+  - **Customer requests are per slot and per milk.** The request form asks for
+    a date, Skip or Change quantity, a **milk** (for a skip, "All milk" is
+    allowed; a quantity change needs one) and a **slot** (Morning, Evening or
+    Both). `DeliveryExceptionModel` gained `slot`, and `milkType` is kept on
+    skips. A null milk means all milk and a null slot means both slots, so
+    existing Admin "No delivery" (skip-all) and per-milk quantity records behave
+    as before. The planner now evaluates each milk line on its own: an exception
+    applies to a line when its milk and slot match or are null. Admin's
+    calendar still creates whole-day / per-milk exceptions, unchanged.
+  - Exception ids include the slot only when there is one, so existing ids are
+    unchanged.
+  - **Slot filters:** Admin Delivery tracking (filter chips: Morning / Evening)
+    and the Delivery Boy list (All / Morning / Evening, alongside search).
+  - Tests: `shared/ssd_shared/test/slot_requests_test.dart` (7, skip per line,
+    quantity per line, the whole-day skip and ids) and
+    `Delivery Boy App/test/slot_filter_test.dart` (3).
+  - **Open:** Admin's own calendar (Delivery calendar) has no slot choice yet,
+    so an Admin-made skip or quantity change still covers both slots. Add a
+    slot picker there if Admin needs per-slot control.
+  - Tests: `delivery_slot_test.dart` (7, incl. two lines with different slots and
+    quantities planned correctly, and the evening mark not touching the morning row).
+- **Customer delivery calendar: tap a date to see and change that day.**
+  Admin → Customers → ⋮ → Delivery calendar. The calendar now reaches a year
+  back and forward. Tapping a date opens **CustomerDayScreen**:
+  - **Past and today:** each delivery entry for that day, by slot and milk, with
+    quantity, rate, amount, status and reason. Admin can mark delivered, mark not
+    delivered (with a reason), change the quantity, skip the line, or set it back
+    to pending (`FirestoreService.saveDelivery`, which allows any status, unlike
+    the delivery boy's `markDelivery`). If a day has no entries yet, they are
+    created from the subscription first.
+  - **Future:** the planned deliveries for that day. Admin can skip a line or
+    change its quantity; these are saved as approved exceptions for that milk and
+    slot, and applied to any entry already generated for that day. "Remove skip"
+    or "Remove change" undoes it.
+  - Bulk changes (No delivery / Change quantity on several dates) are still
+    there behind the **Select several dates** toggle, for upcoming dates only.
+  - Not built: a status marker on each date in the calendar grid (the dots still
+    show exceptions only), and changing the **rate** of a past entry (it keeps the
+    rate effective on its day).
+  - Tests: `save_delivery_test.dart` (2).
+- **Bug fixed: deliveries, summaries and bills showed a price of 0.** Cause:
+  `PricingService.pricesFor` filtered by `grade` inside the Firestore query.
+  Price records saved before grades existed have no `grade` field, and Firestore's
+  equality filter skips them, so those days were saved at a rate of 0. The Prices
+  screen still showed the rate because it reads every record and fills in the
+  default grade. **Fix:** the grade is now matched in code, so legacy records are
+  found. Rows already saved at 0 are not rewritten by generation (it never
+  overwrites a row), so they need a one-time repair: Prices screen → the
+  build-icon button, "Fix deliveries priced at 0". It re-prices each such row at
+  the rate effective on its own date, and leaves rows alone where no price
+  existed on that date. Tests: `shared/ssd_shared/test/zero_rate_test.dart` (2).
+  **Watch for:** any new Firestore query that filters on a field that older
+  records may not have will silently miss them.
+- **Found while verifying the 0-price fix on-device: a leftover duplicate
+  price record.** On `ssd-farm`'s real data, Cow Standard had **two** open
+  (no `effectiveTo`) price records — a legacy one from 23-Sep and the current
+  one from 1-Oct, both ₹65. Cause: the *old*, buggy `pricesFor` (see the fix
+  above) couldn't find the legacy record either, so `setNewRate`'s own
+  close-previous-record step silently missed it when the 1-Oct rate was set
+  (this happened before today's fix was on the phone). Luckily both rates were
+  ₹65, so **no bill was ever priced wrong by this** — but it's exactly the kind
+  of thing that could, if the two rates ever differed. `setNewRate` already
+  self-heals this going forward now that `pricesFor` is fixed (confirmed by
+  test); the existing leftover needed a one-time repair.
+  - `PricingService.closeDuplicateOpenPrices()`: for every (milk type, grade)
+    with more than one open record, keeps the latest `effectiveFrom` as
+    current and closes the earlier one(s) the day before the next one starts —
+    never changes a rate, never touches an already-closed record.
+  - Folded into the same **Prices → build icon** button, run *before*
+    re-pricing deliveries and bills, so those steps read a clean price
+    history. The snackbar now reports all three counts.
+  - Tests: `close_duplicate_prices_test.dart` (3 — closes a real duplicate,
+    leaves clean data alone, and keeps a genuine rate change intact rather
+    than averaging or dropping it).
+  - **If you see "Closed N duplicate price records" when you next tap the
+    button, that's this one-time cleanup catching up — nothing to worry
+    about.** Check Reports afterward if you want to confirm nothing changed.
+- **Left open / to confirm on device**: the full delete → recreate round trip
+  with a real password, and the two edge cases above (a failed Auth delete,
+  and deleting an Admin other than yourself). If an account ends up orphaned
+  with no way to retry, it must be deleted in the Firebase Console
+  (Authentication tab) by the user.
+
+## What's DONE — post-launch: multi-grade milk pricing (Admin-only)
+
+Also on `feature/ui-design-polish`. Requested so Admin isn't limited to one
+rate per milk type — e.g. Cow milk can now have a "Standard" rate and a
+"Premium" rate, priced and changed completely independently, while every
+existing effective-dating guarantee from Requirements §4.5 (append-only,
+closes the day before, past deliveries never repriced) keeps applying
+per-grade exactly as it did per milk type. See Requirements §4.5.1 for the
+full spec this implements.
+
+- **Data model**: `PriceModel`, `SubscriptionModel` and `DeliveryModel` all
+  gained a `grade` field (plain string), defaulting to a new
+  `PriceModel.defaultGrade` ("Standard") wherever it's omitted — so every
+  price record and subscription written before this feature existed is
+  automatically treated as "Standard" with zero migration needed, and the
+  common case (one rate per milk type) needs no extra taps anywhere.
+  `DeliveryModel.grade` is stamped for audit/traceability only — it doesn't
+  affect billing math, which already worked entirely off the `rateApplied`
+  captured at generation time.
+- **Pricing engine** (`PricingService`): `pricesFor`, `rateEffectiveOn` and
+  `setNewRate` all now take an optional `grade` (default `Standard`) and
+  scope their effective-dating/history-rewrite checks to that one
+  (milk type, grade) pair only — changing one grade's rate never touches
+  another's, including a different grade of the *same* milk type. Added
+  `gradesFor`/`gradesFromPriceList` to list the grades currently defined for
+  a milk type (Standard first, then alphabetical) for UI pickers.
+- **Delivery generation** (`DeliveryPlanningService`, `plannedDeliveriesForDate`):
+  `PlannedDelivery` now carries the subscription's `grade` through, and the
+  per-day price lookup/cache is keyed by (milk type, grade) instead of milk
+  type alone — so each customer's delivery is priced at *their own*
+  subscribed grade's rate, effective on that exact date.
+- **Admin UI**:
+  - **Prices screen** (`price_list_screen.dart`): now shows one card per
+    (milk type, grade) instead of one per milk type, an "Add a grade" action
+    to define a new one (name + first rate + effective date), and the price
+    history table gained a Grade column. Price-change notifications
+    (Requirements §4.10) are now targeted precisely — only customers actually
+    subscribed to *that* milk type + grade are notified (added
+    `FirestoreService.customerIdsForGrade`), so a Premium-grade rate change
+    no longer misleadingly notifies Standard-grade customers or vice versa.
+  - **Add/Edit Customer screen**: a "Milk grade" dropdown appears per
+    subscribed milk type, but **only when that milk type has more than one
+    grade defined** — so a farm that never creates a second grade sees no UI
+    change at all.
+- **Admin-only, by design**: grade never appears anywhere in the Customer App
+  or Delivery Boy App, or in any customer-facing text (notifications, bills,
+  delivery history) — those all continue to show only "Cow"/"Buffalo", per
+  the explicit requirement that this is purely an Admin pricing concept.
+  Verified by grepping both apps for any `SubscriptionModel`/grade usage.
+- Verified: all 5 packages (`ssd_shared` — 60 tests, up from 54 — Admin
+  Mobile, Admin Web, Customer App, Delivery Boy App) analyze clean; new tests
+  cover independent per-grade pricing, `gradesFor` ordering, grade
+  propagation through the planner, and a delivery being priced at its own
+  subscription's grade rather than the milk type's default.
+- **Not yet done**: on-device confirmation from the user that creating a
+  grade, assigning it to a customer, and seeing the right rate flow through
+  to that customer's deliveries/bill all work end-to-end.
+
+## What's DONE — post-launch: Play Store release prep (all 3 Android apps)
+
+Branch `feature/play-store-release` (cut from `feature/admin-user-delete-recreate`,
+so it carries that branch's unmerged work too). The user decided: publish **all
+three** apps on Play, named **SSD Farm** / **SSD Farm Delivery** / **SSD Farm
+Admin**, with cleaner package IDs.
+
+- **New application IDs** (permanent once uploaded to Play):
+  `com.ssdfarm.customer`, `com.ssdfarm.delivery`, `com.ssdfarm.admin`. Only
+  `applicationId` changed. The Gradle `namespace` and Kotlin `MainActivity`
+  package keep the old names (internal only, not user-visible). Each new ID was
+  registered in Firebase with `flutterfire configure --platforms=android,ios
+  --android-package-name=… --account=dairyfarmshreeshyam@gmail.com`, which
+  regenerated `firebase_options.dart`, `firebase.json` and the gitignored
+  `google-services.json` (only the Android `appId` changed; the iOS apps are
+  untouched). The old Android Firebase apps are still registered; the user can
+  delete them in Firebase Console once no one runs the old test APKs. **Old
+  APKs on phones are now a separate app: uninstall them.**
+- **Display names**: `android:label` and iOS `CFBundleDisplayName` →
+  SSD Farm / SSD Farm Delivery / SSD Farm Admin.
+- **Release signing in all three apps**: Customer and Delivery Boy got the same
+  `key.properties`-or-debug-fallback signing config Admin already had. One upload
+  keystore is meant for all three. Play App Signing is compulsory for new apps,
+  so a lost *upload* key is recoverable via Play support (still: back it up).
+- Versions → `1.0.0+1` in all four pubspecs. Explicit `INTERNET` permission in
+  the Customer/Delivery main manifests (Firebase's merged manifest already added
+  it; now it's explicit).
+- **Privacy policy + account-deletion pages** (Play requires both):
+  `firebase/hosting/{index,privacy,delete-account}.html`, with Firebase Hosting
+  configured in `firebase/firebase.json` (free on Spark). **Deployed and live**
+  (approved by the user; deployed as the dairy farm Firebase account via
+  `--account`, so the CLI default login is unchanged):
+  `https://ssd-farm.web.app/privacy.html`, `/delete-account.html`.
+- **Accounts (user decision)**: Firebase work always uses the dairy farm Google
+  account (pass `--account dairyfarmshreeshyam@gmail.com`; don't switch the
+  CLI default). The Play Store apps are published from the developer's own
+  Google account's Play Console, not the dairy farm account.
+- **Store assets/docs**: `docs/play-store/graphics/` (512px icon, one 1024×500
+  feature graphic per app, generated from the logo), `docs/play-store/LISTINGS.md`
+  (names, short/full descriptions, categories, plus answers for App access,
+  content rating, target audience, declarations and Data safety), and
+  `docs/play-store/RELEASE_GUIDE.md` (the user's step-by-step).
+- Verified: `flutter analyze` clean and all tests pass in all five packages.
+  Release `flutter build appbundle` was run for all three apps (debug-key
+  fallback, since no keystore exists yet).
+- **Left open**: everything in the release checklist under "What's PENDING".
+
+## What's DONE — post-launch: delivery list follows customer changes; Admin edits any day (2 Dec 2026)
+
+Branch `fix/delivery-list-sync` (cut from `feature/admob-banners`). The user
+reported: changing a customer's quantity or milk type didn't change the daily
+delivery list, a deactivated customer stayed on it, and Admin couldn't edit
+every day's milk. They also said **do not delete anything**.
+
+- **Cause**: `generateDeliveries` only *created* missing rows and never touched
+  an existing one. Today's rows (made when Admin opened Delivery tracking)
+  kept the old quantity, milk type, grade and delivery boy, and a deactivated
+  customer's rows stayed.
+- **Fix: `DeliveryPlanningService.syncDeliveries`**. It brings existing rows
+  from **today onward** in line with the customer's current setup: quantity,
+  grade and rate, delivery boy, and approved skips and quantity changes. It
+  only touches rows that still follow the plan: status pending or skipped,
+  no `markedAt`, and no `adminEdited`. Delivered or not-delivered rows,
+  Admin's own corrections and **every past day are never changed**.
+- **Nothing is deleted.** A row that no longer belongs on the list (customer
+  deactivated or deleted, no delivery boy, or that milk line is no longer
+  subscribed) gets the new `removed: true` field (`DeliveryModel.removed`),
+  plus status skipped, quantity 0 and a remark such as "Removed from list:
+  customer deactivated". Every `FirestoreService` delivery read filters out
+  removed rows in code: the boy's list, Admin tracking, customer history and
+  reports. Older rows have no `removed` field, so a query filter would miss
+  them. Reactivating the customer restores the same row.
+- **When it runs**: `generateDeliveries` syncs first, which covers tracking
+  open and Refresh. The new `refreshCustomer(id)` (sync today through a year
+  ahead, then create today's missing rows) runs after saving on Add/Edit
+  customer, after deactivate or reactivate in the customer list, after
+  approving a request, and after future-day skips and quantity changes in the
+  day editor (which now sync instead of hand-editing the row, so removing a
+  skip also restores the row).
+- **`saveDelivery` now stamps `adminEdited: true`**, so a hand correction
+  (for example 3 L for one day) is never overwritten by the plan.
+- **Admin can edit any day from Delivery tracking**: tapping a row on any date
+  and in any status (skipped or future included) opens a sheet. On today and
+  past days it has quick Mark delivered / Mark not delivered, and it always
+  has **Edit this day**, which opens `CustomerDayScreen` (quantity, skip,
+  status, or planned changes for a future day). Before, future and skipped
+  rows could not be opened.
+- Tests: `shared/ssd_shared/test/delivery_sync_test.dart` (7). Covered:
+  quantity change, milk type change, deactivate and reactivate, delivery boy
+  change, delivered / Admin-edited / past rows untouched, an approved skip
+  added and removed, and a tracking refresh hiding a deactivated customer.
+  `ssd_shared` has 102 tests; Admin 10, Customer 6 and Delivery Boy 9 tests
+  pass; all five packages analyze clean.
+- **Not verified on a phone yet.** Rows created before this change that Admin
+  had edited by hand have no `adminEdited` flag. For those, only an unmarked
+  row dated today or later could be re-synced to the plan.
+- **Left open**: a deleted customer's rows are flagged removed only on the
+  next tracking open or Refresh (there's no customer left to re-read).
+  Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
+  customers on Add/Edit and their rows follow.
+
+## IN PROGRESS (awaiting device test): customer delivery shift (Morning / Evening)
+
+Branch `feature/customer-shift` (on top of `fix/delivery-list-sync`). The user
+asked (2 Dec 2026) for a Morning/Evening shift on every customer, set on Add
+customer, editable, used across the app, with existing customers defaulting to
+Morning. The user chose the meaning: **shift = the customer's default slot**
+(per-milk-line slots, Requirements §4.2, stay possible for split customers).
+
+- `CustomerModel.shift` (`DeliverySlot`, stored as `shift`). A missing field
+  reads as Morning, so **no data migration**: existing customers are Morning,
+  which already was everyone's default slot.
+- Add/Edit customer (Admin mobile + web): a Morning/Evening `SegmentedButton`
+  ("Delivery shift") at the top of Milk subscription. Switching moves every
+  subscribed line from the other slot into the new shift, keeping quantity,
+  grade and start date. A milk already in both slots is left alone, and a
+  snackbar says what moved. The shift's slot section is listed first and the
+  other slot is labelled "(optional)". On save, the existing
+  `refreshCustomer` moves today's and later planned rows: the old-slot row is
+  flagged `removed`, and the new-slot row is created. History never changes.
+- Customer list: "· Morning shift / Evening shift" on each row, plus
+  Morning / Evening filter chips (`filterCustomers(shift:)`).
+- Customer App: the home header subtitle shows "<Shift> delivery shift", and
+  the profile has a read-only "Delivery shift" tile.
+- Delivery App: unchanged. It already shows and filters each row's slot.
+- Security: `updateOwnProfile` no longer writes `shift`. The rules check
+  `request.resource.data.get('shift','morning') == resource.data.get('shift','morning')`
+  for a customer's own update. **Edited in `firebase/firestore.rules` but not
+  deployed yet** (needs the user's OK). Nothing breaks before the deploy.
+- **Customer shift requests (added the same day at the user's request: "user
+  also can change shift as per need, but it needs admin approval")**: new
+  `shiftRequests` collection (`ShiftRequestModel`: customerId, fromShift,
+  toShift, pending/approved/rejected, decidedBy, note). Deliberately **not**
+  in `deliveryExceptions`: those are date-based and read by the planner,
+  and an unknown type there parses as a *skip*.
+  - Customer App, Profile → "Delivery shift" card: a "Request Evening /
+    Morning shift" button and a confirm dialog saying the shift stays until
+    approved. A pending request shows "waiting for SSD Farm to approve", and
+    a rejected one shows Admin's note. One pending request at a time
+    (`submitShiftRequest` returns false otherwise). The card watches the
+    customer live (`watchCustomer`), so an approval shows straight away.
+  - Admin Approval Queue: shift requests are listed first ("Shift change:
+    Morning → Evening"), with Approve and Reject (+ optional note).
+    `respondToShiftRequest` applies the same move rule as Edit customer in
+    one batch (sets `shift`, moves other-slot lines to the new slot's ids,
+    leaves a milk already in both slots alone), updates the request and
+    notifies the customer. Then `refreshCustomer` moves today's and later
+    rows. Rejecting changes nothing on the customer.
+  - Rules: `shiftRequests` can be read by its own customer or Admin; a
+    customer may create only their own, `pending`, with toShift
+    morning|evening; only Admin can update or delete. Not deployed yet.
+- Tests: `shared/ssd_shared/test/customer_shift_test.dart` (12: legacy reads
+  Morning, round trip, copyWith, own-profile edit can't change or add shift,
+  a morning→evening switch moves today's row, request pending/no change,
+  duplicate refused, same-shift refused, approve moves line + keeps
+  qty/grade + notifies, reject changes nothing + notifies + can re-ask, no
+  merging of a milk in both slots) and 3 Admin filter tests. All tests pass
+  (114 shared, 6 Customer, 9 Delivery, 13 Admin, 1 Web); analyze is clean
+  in all 6 packages.
+
+## What's DONE — post-launch: delivery list stays in sync with customer changes
+
+Branch `fix/delivery-list-sync` (on top of `feature/admob-banners`). Written
+by the user in a separate editor session; Claude Code reviewed it, ran analyze
+and tests and committed it on 2 Dec 2026, at the user's request ("it's mine,
+finish & include it").
+
+- Problem: a delivery row made earlier in the day kept its old quantity,
+  milk, grade or delivery boy after Admin edited the customer, and a
+  deactivated customer stayed on the delivery boy's list until Admin next
+  opened Delivery tracking.
+- `DeliveryPlanningService.syncDeliveries(from, to, customer?)` brings
+  existing rows from today onward in line with the current plan. It only
+  touches rows that still follow the plan: pending or skipped, never marked
+  (`markedAt` empty) and not `adminEdited`. Delivered, not-delivered and past
+  rows are history and never change. `generateDeliveries` runs it first.
+- Nothing is deleted. A row that no longer belongs (customer deleted,
+  deactivated or without a delivery boy, or the milk line is gone) gets
+  `removed: true`, status skipped, quantity 0 and a remark. It comes back if
+  the customer is set up again. `FirestoreService._visibleDeliveries` hides
+  removed rows from every read (delivery list, tracking, history, reports).
+- `refreshCustomer(id)` = sync from today for a year, plus create today's
+  missing rows. Called after add/edit customer, approving a request, and
+  deactivate/reactivate.
+- `saveDelivery` (Admin's manual correction) stamps `adminEdited: true`, so
+  the sync never overwrites it.
+- Delivery tracking: the row sheet now offers "Edit this day" (opens
+  `CustomerDayScreen`) for any date; marking stays today and earlier.
+  `CustomerDayScreen` applies a day's skip or quantity change through the sync.
+- Tests: `shared/ssd_shared/test/delivery_sync_test.dart` (7 tests). All 102
+  shared tests and 10 Admin tests pass; analyze is clean in all 5 packages.
+  No Firestore rule change is needed (Admin can write any delivery field).
+- Left open: a row Admin corrected by hand (`adminEdited`) no longer follows
+  later planned changes for that same day. This is intentional (Admin's
+  correction wins), but worth knowing.
+
+## IN PROGRESS: post-launch, AdMob banner ads (all 3 Android apps)
+
+Branch `feature/admob-banners` (cut from `feature/play-store-release`). The
+user asked (1 Dec 2026) for an AdMob banner on every screen of all three apps
+"without affecting current functionality or any button". Decisions the user
+made, after being told the trade-offs:
+- **All three apps**, including Admin and Delivery, even though only the owner
+  and staff use those (AdMob invalid-click risk explained; accepted).
+- **Worldwide** distribution, with Google's **UMP consent** form for EEA/UK users.
+- AdMob setup was then done by Claude Code in the user's existing AdMob account
+  (user's instruction: "use my account ... u have all the permission"):
+  3 Android apps, one "Bottom banner" unit each, and a published EU consent
+  message for the 3 apps. IDs are in RELEASE_GUIDE.md step 3b and in the code.
+  Release builds use the real IDs; debug builds always use Google's test IDs.
+
+What was built:
+- New package `shared/ssd_ads` (`google_mobile_ads` ^9.2.0), kept separate
+  from `ssd_shared` so Admin Web (which imports Admin Mobile's screens) never
+  imports it. `AdsBootstrap.start()` (UMP consent, then `MobileAds.initialize`,
+  never blocks start-up and never throws), `BannerAdHost` (the strip; see
+  DESIGN_SYSTEM.md "Ad banner strip"), and `AdUnitIds` (debug builds always
+  use test IDs; release IDs are TODOs).
+- Each app's `main.dart`: `unawaited(AdsBootstrap.start())` after `runApp`, and
+  `MaterialApp.builder` wraps everything in `BannerAdHost`. No screen changed.
+- Android: `com.google.android.gms.ads.APPLICATION_ID` meta-data in each
+  manifest, fed from `val admobAppId` in `android/app/build.gradle.kts`
+  (each app's real AdMob App ID). iOS: `GADApplicationIdentifier` (test ID)
+  in each Info.plist, so a future iOS build doesn't crash at launch.
+- Privacy policy (`firebase/hosting/privacy.html`) now discloses AdMob (advertising
+  ID, IP-based approximate location, ad interactions, EU consent). **Edited
+  locally only; not yet redeployed.**
+- `LISTINGS.md` Play answers changed: Ads = Yes, Advertising ID = Yes, and
+  Data safety gains the AdMob data types (collected *and shared*).
+
+Left open:
+- AdMob payments: nothing to do. The account already has a working AdSense
+  (India) payments profile (last payout Jan 2024), and it covers all apps.
+  Still user-only: AdMob "Add store" for each app once the Play listings are
+  live (until then, limited ad serving).
+- ~~EU "Privacy options" entry~~: done. `AdPrivacyOptionsButton` (shared/ssd_ads)
+  sits before logout in each home app bar (Customer home, Delivery list,
+  Admin home; none of these are imported by Admin Web). It renders only where
+  UMP says privacy options are required (EEA/UK), so nothing changes in India.
+- ~~Redeploy the privacy page~~: done, live on ssd-farm.web.app (1 Dec 2026).
+- ~~Play Console Ads/Ad ID/Data safety for ads~~: done for all 3 apps.
+- Device test by the user. Release APKs are built
+  (`build/app/outputs/flutter-apk/app-release.apk`), but `adb install` was
+  refused by MIUI (`INSTALL_FAILED_USER_RESTRICTED`): the user must approve
+  the on-phone prompt or turn on Developer options → "Install via USB".
+
+## Play Console progress (1 Dec 2026, developer account "Crackers & Gamer")
+
+The user chose to publish under their existing personal developer account
+"Crackers & Gamer" (ID 5116615049814325545; that name shows as the publisher).
+Created: **SSD Farm** (`com.ssdfarm.customer`, app 4974095928015842109),
+**SSD Farm Delivery** (`com.ssdfarm.delivery`, 4975019001179702722),
+**SSD Farm Admin** (`com.ssdfarm.admin`, 4973108299384327167). All Free, App,
+en-US. Done for **all three apps** (as in LISTINGS.md, ads included):
+privacy policy URL, Ads = Yes, Advertising ID = Yes (Advertising + Analytics),
+Government = No, Financial = none, Health = none, Content rating (applied:
+Everyone / PEGI 3 / USK 0), Data safety (complete but saved as **draft**: it
+can't be submitted until Target audience is done, and that's locked until Sign
+in details has the reviewer test login), default store listing (name, short +
+full description with a "shows a banner ad" line, icon, feature graphic; saved
+as draft, **no phone screenshots yet**), store settings (category: SSD Farm
+Food & Drink, others Business; contact email dairyfarmshreeshyam@gmail.com;
+website ssd-farm.web.app), trader status (the developer account is already a
+trader; each app confirms "trader status applies"; no ToS URL).
+Closed testing - Alpha, all three apps: release `1.0.0 (1) - first closed test`
+saved as a **draft** with the current signed `.aab` (uploaded by splitting it
+into 9 MB chunks, rebuilt in the page and SHA-256-checked against the local
+file before handing it to Play's input), plus release notes. Tester email
+list "SSD Farm testers" (developer + dairy farm Gmail, 2 people) is created
+(account-wide) and ticked on all three tracks.
+Still needed before "Send for review":
+- **Reviewer test logins** (Sign in details): the user creates the three test
+  accounts in the Admin app, choosing the passwords, and types them into App
+  access themselves, since Claude Code doesn't set or enter passwords. That
+  unlocks Target audience (18+, not appealing to children) and the Data
+  safety submit.
+- **Phone screenshots** (2 to 8 per app): captured over adb once the new APKs
+  are installed and the user is logged in to the test accounts.
+- **Countries**: the Alpha tracks are "synced with production", and
+  Production has 0 countries. The Production → Countries / regions table
+  didn't respond to automation (select-all checkbox, then disabled Edit);
+  the user picks the countries there, or unsyncs the track.
+- **More testers**: personal accounts need 12+ opted-in testers for 14 days
+  before Production access; only 2 are on the list.
+Admin's short description in LISTINGS.md was 81 characters (Play's limit is 80);
+it's now "…customers, deliveries, prices, billing."
+
 ## What's PENDING
 
 **All 8 phases of the original Development Plan are done.** What's left falls
@@ -479,33 +1159,25 @@ Enhancements (Requirements §12) that were never scoped as phases and would
 need the user to pick one before any work starts on it — see the end of this
 section.
 
-- **Release-readiness checklist** — everything below needs the user, not
-  Claude Code (Firebase Console/Play Console/App Store Connect access,
-  physical publishing, and decisions with real, hard-to-reverse trade-offs):
-  1. **Android signing key**: the Gradle side is now ready
-     (`Admin App/Mobile app/android/app/build.gradle.kts` reads
-     `android/key.properties` if present and signs release builds with it,
-     falling back to the debug key otherwise — verified both paths still
-     build). **Only the keystore itself is missing, and only you should
-     create it**: this is a decision with a real, irreversible consequence —
-     **losing this keystore (or its password) means the app can never be
-     updated again under the same identity on the Play Store**, and Google
-     cannot recover or reset it. Steps: run
-     `keytool -genkey -v -keystore <path>.jks -keyalg RSA -keysize 2048
-     -validity 10000 -alias <your-alias>` (Java's `keytool`, bundled with the
-     Android SDK/JDK already installed), store the resulting `.jks` file and
-     its passwords somewhere backed up and never committed to git (the
-     `.gitignore` already excludes `**/*.keystore` and `key.properties`), then
-     create `Admin App/Mobile app/android/key.properties` with `storeFile`,
-     `storePassword`, `keyAlias`, `keyPassword` (see the comment above the
-     signing config in `build.gradle.kts` for the exact format). No further
-     code changes needed — `flutter build appbundle --release` will pick it
-     up automatically.
-  2. **Play Store listing** (Play Console, console-only): app description,
-     screenshots (from a real device — Phase 1–8 testing was all on your
-     Redmi Note 9 Pro Max, which works for this), category, content rating
-     questionnaire, and pricing (free, per the business model so far). None
-     of this can be done from the codebase.
+- **Release-readiness checklist (Android / Play Store)**: all code-side prep
+  is done (see "post-launch: Play Store release prep" above). What's left is
+  user-only, in order, step by step in `docs/play-store/RELEASE_GUIDE.md`:
+  1. Create the Play developer account (personal accounts need a 12-tester,
+     14-day closed test before Production).
+  2. ~~Deploy privacy/deletion pages~~: done, live on ssd-farm.web.app.
+  3. ~~Upload keystore~~: done (1 Dec 2026). Created by Claude Code on the
+     user's explicit instruction ("you have all permission"), overriding the
+     earlier "user creates it" rule. File: `%USERPROFILE%\ssd-farm-upload.jks`
+     (alias `upload`, PKCS12, RSA 2048, 10000 days); the password is in
+     `%USERPROFILE%\ssd-farm-upload-KEYSTORE-PASSWORD.txt`, and **the user
+     must back up both files off this PC**. All three
+     `android/key.properties` (gitignored) point at it. Upload cert SHA-256
+     `5C:EE:00:D0:33:B7:9C:62:29:13:05:83:1A:F4:13:37:6A:92:D9:3F:8B:8E:A8:78:6C:93:E1:EE:1B:70:EC:E7`.
+  4. Build the three `.aab`s, create the three apps in Play Console, fill in
+     the forms from `docs/play-store/LISTINGS.md`, take screenshots, create
+     reviewer test logins, upload to a testing track.
+  5. If the Admin map is blank in the Play build: add `com.ssdfarm.admin` +
+     the Play app-signing SHA-1 to the Maps API key's restrictions.
   3. **iOS build**: still needs a Mac (or a cloud Mac service — see
      PROJECT_STATUS.md's original recommendation), for `flutter build ios`,
      Xcode signing, and App Store Connect's own listing steps. Fully deferred

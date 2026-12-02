@@ -55,6 +55,41 @@ void main() {
     });
   });
 
+  group('filterCustomers by shift', () {
+    CustomerModel withShift(String id, DeliverySlot shift) => CustomerModel(
+          id: id,
+          name: 'C$id',
+          mobile: '98000000$id',
+          societyName: 'S',
+          blockName: 'A',
+          floor: '1',
+          flatNumber: '1',
+          landmark: '',
+          finalAddress: '',
+          shift: shift,
+        );
+    final list = [
+      withShift('1', DeliverySlot.morning),
+      withShift('2', DeliverySlot.evening),
+      // No shift given = Morning (like customers saved before shifts).
+      _c('3', 'Legacy'),
+    ];
+
+    test('Morning keeps morning and legacy customers', () {
+      expect(filterCustomers(list, shift: DeliverySlot.morning).map((c) => c.id),
+          ['1', '3']);
+    });
+
+    test('Evening keeps only evening customers', () {
+      expect(filterCustomers(list, shift: DeliverySlot.evening).map((c) => c.id),
+          ['2']);
+    });
+
+    test('no shift filter keeps everyone', () {
+      expect(filterCustomers(list).length, 3);
+    });
+  });
+
   group('filterCustomers', () {
     final customers = [
       _c('1', 'Asha Rao', mobile: '9811111111', flat: '402'),

@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:ssd_ads/ssd_ads.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 import 'firebase_options.dart';
@@ -25,6 +28,8 @@ Future<void> main() async {
   }
 
   runApp(SsdApp(firebaseError: firebaseError));
+  // AdMob banner (with UMP consent where required). Never blocks start-up.
+  unawaited(AdsBootstrap.start());
 }
 
 class SsdApp extends StatelessWidget {
@@ -37,6 +42,9 @@ class SsdApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'SSD Farm — Delivery',
+      // One banner strip under every screen; see BannerAdHost.
+      builder: (context, child) =>
+          BannerAdHost(adUnitId: AdUnitIds.deliveryBanner, child: child!),
       theme: AppTheme.light,
       home: firebaseError != null
           ? FirebaseNotConfiguredScreen(error: firebaseError!)

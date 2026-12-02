@@ -5,10 +5,13 @@ import '../models/customer_model.dart';
 import '../models/delivery_boy_model.dart';
 import '../models/delivery_exception_model.dart';
 import '../models/delivery_model.dart';
+import '../models/delivery_slot.dart';
 import '../models/notification_model.dart';
 import '../models/payment_model.dart';
 import '../models/price_model.dart';
+import '../models/shift_request_model.dart';
 import '../models/subscription_model.dart';
+import '../models/user_account_model.dart';
 
 /// Generic Firestore read/write helpers shared by all apps.
 /// Extended in every phase as new collections are introduced.
@@ -28,6 +31,7 @@ class FirestoreService {
   static const String _notifications = 'notifications';
   static const String _deliveryBoyRole = 'deliveryBoy';
   static const String _payments = 'payments';
+  static const String _shiftRequests = 'shiftRequests';
 
   final FirebaseFirestore? _firestoreOverride;
 
@@ -51,6 +55,15 @@ class FirestoreService {
     return doc.exists ? CustomerModel.fromFirestore(doc) : null;
   }
 
+  /// Live view of one customer, e.g. so the Customer App shows a new shift
+  /// as soon as Admin approves it.
+  Stream<CustomerModel?> watchCustomer(String id) => _db
+      .collection(_customers)
+      .doc(id)
+      .snapshots()
+      .map((doc) => doc.exists ? CustomerModel.fromFirestore(doc) : null);
+
+
   /// One-shot read of every customer — used by [DeliveryPlanningService],
   /// which needs the whole list rather than a live view.
   Future<List<CustomerModel>> getAllCustomers() async {
@@ -65,6 +78,22 @@ class FirestoreService {
         .where('customerId', isEqualTo: customerId)
         .get();
     return [for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc)];
+  }
+
+  /// Ids of customers with an active subscription for [milkType] at [grade]
+  /// (Admin-only pricing concept — see [PriceModel.grade]). Used to target a
+  /// price-change notification precisely, since two customers on the same
+  /// milk type can now be on different grades paying different rates.
+  Future<List<String>> customerIdsForGrade(MilkType milkType, String grade) async {
+    final snap = await _db
+        .collection(_subscriptions)
+        .where('milkType', isEqualTo: milkType.name)
+        .where('grade', isEqualTo: grade)
+        .where('active', isEqualTo: true)
+        .get();
+    return [
+      for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc).customerId,
+    ];
   }
 
   /// Live version of [getSubscriptions], for the Customer App's own dashboard
@@ -90,31 +119,53 @@ class FirestoreService {
       'createdAt': FieldValue.serverTimestamp(),
     });
     for (final sub in subscriptions) {
-      batch.set(_subscriptionRef(customer.id, sub.milkType), sub.toMap());
+      batch.set(_db.collection(_subscriptions).doc(sub.id), sub.toMap());
     }
     return batch.commit();
   }
 
-  /// Updates the customer profile and syncs subscriptions: types in
-  /// [subscriptions] are written, previously-saved types not in it are removed.
-  /// The name is also mirrored to `users/{id}` so both docs stay consistent.
+  /// Updates the customer profile and syncs subscriptions: each subscription
+  /// in [subscriptions] is written, and any saved subscription (milk type +
+  /// slot) that is no longer in the list is removed. The name is also mirrored
+  /// to `users/{id}` so both docs stay consistent.
   Future<void> updateCustomer(
     CustomerModel customer,
     List<SubscriptionModel> subscriptions,
   ) async {
-    final keep = {for (final s in subscriptions) s.milkType};
+    final keep = {for (final s in subscriptions) s.id};
+    final saved = await getSubscriptions(customer.id);
     final batch = _db.batch();
     batch.update(_db.collection(_customers).doc(customer.id), customer.toMap());
     batch.update(
         _db.collection(_users).doc(customer.id), {'name': customer.name});
     for (final sub in subscriptions) {
-      batch.set(_subscriptionRef(customer.id, sub.milkType), sub.toMap());
+      batch.set(_db.collection(_subscriptions).doc(sub.id), sub.toMap());
     }
-    for (final type in MilkType.values.where((t) => !keep.contains(t))) {
-      batch.delete(_subscriptionRef(customer.id, type));
+    for (final old in saved.where((s) => !keep.contains(s.id))) {
+      batch.delete(_db.collection(_subscriptions).doc(old.id));
     }
     await batch.commit();
   }
+
+  /// A customer edits their own profile (Requirements §5.6): name, alternate
+  /// number, address fields and map pin — never `mobile` (the login
+  /// id), `active`, `assignedDeliveryBoyId` or `milkTypes` (subscription
+  /// changes go through the Phase 5 request/approval flow, not a raw profile
+  /// edit). This is a plain single-document update — unlike Admin's
+  /// [updateCustomer], it doesn't touch `subscriptions` or mirror the name
+  /// into `users/{id}`, since the customer can't write there and nothing
+  /// customer-facing reads that mirror.
+  ///
+  /// The Firestore rule for `customers` independently enforces the same
+  /// restriction server-side, so this is a real security boundary, not just
+  /// a UI one.
+  ///
+  /// `shift` is left out of the write: only Admin sets a customer's shift
+  /// (the Firestore rules enforce this too).
+  Future<void> updateOwnProfile(CustomerModel customer) => _db
+      .collection(_customers)
+      .doc(customer.id)
+      .update(customer.toMap()..remove('shift'));
 
   /// Deactivates / reactivates a customer. Writes both `customers/{id}` and
   /// `users/{id}` — the latter is what actually blocks login (client-side in
@@ -123,6 +174,48 @@ class FirestoreService {
     final batch = _db.batch();
     batch.update(_db.collection(_customers).doc(id), {'active': active});
     batch.update(_db.collection(_users).doc(id), {'active': active});
+    return batch.commit();
+  }
+
+  /// Live list of every login (customers, delivery boys, admins) from `users`,
+  /// ordered by name, for Admin's Users screen.
+  Stream<List<UserAccountModel>> watchAllUsers() {
+    return _db.collection(_users).snapshots().map((snap) {
+      final list = [
+        for (final doc in snap.docs) UserAccountModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return list;
+    });
+  }
+
+  /// Admin-only. Changes a login's display name in `users/{uid}`. The mobile
+  /// number is not editable here: it is the login id and is baked into the
+  /// Firebase Auth address, so changing it means recreating the account.
+  Future<void> updateUserName(String uid, String name) =>
+      _db.collection(_users).doc(uid).update({'name': name.trim()});
+
+  /// Admin-only. Activates / deactivates any login by writing `users/{uid}`
+  /// (the field that blocks sign-in via the Firestore rules). For customers
+  /// use [setCustomerActive], which also updates `customers/{uid}`.
+  Future<void> setUserActive(String uid, bool active) =>
+      _db.collection(_users).doc(uid).update({'active': active});
+
+  /// Admin-only. Removes everything that identifies a user in the app: their
+  /// `users` profile, `customers` profile and `subscriptions` (both milk
+  /// types), in one batch. Delivery, bill and payment history is deliberately
+  /// kept as financial records. Does not touch Firebase Auth — see
+  /// `AuthService.deleteUserAccount`.
+  Future<void> deleteUserProfile(String uid) {
+    final batch = _db.batch();
+    batch.delete(_db.collection(_users).doc(uid));
+    batch.delete(_db.collection(_customers).doc(uid));
+    for (final type in MilkType.values) {
+      for (final slot in DeliverySlot.values) {
+        batch.delete(_db.collection(_subscriptions)
+            .doc(SubscriptionModel.idFor(uid, type, slot)));
+      }
+    }
     return batch.commit();
   }
 
@@ -231,6 +324,137 @@ class FirestoreService {
     return batch.commit();
   }
 
+  // ---------------------------------------------------------- shift requests
+
+  /// A customer asks to change their delivery shift. Starts `pending`; their
+  /// shift stays as it is until Admin approves ([respondToShiftRequest]).
+  /// Refused (returns false) if they already have a pending shift request,
+  /// or ask for the shift they already have.
+  Future<bool> submitShiftRequest({
+    required String customerId,
+    required DeliverySlot fromShift,
+    required DeliverySlot toShift,
+  }) async {
+    if (fromShift == toShift) return false;
+    final pending = await _db
+        .collection(_shiftRequests)
+        .where('customerId', isEqualTo: customerId)
+        .get();
+    if (pending.docs.any((d) => d.data()['status'] == 'pending')) return false;
+    await _db.collection(_shiftRequests).add({
+      ...ShiftRequestModel(
+        customerId: customerId,
+        fromShift: fromShift,
+        toShift: toShift,
+      ).toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
+
+  /// One customer's shift requests, newest first (Customer App).
+  Stream<List<ShiftRequestModel>> watchShiftRequests(String customerId) {
+    return _db
+        .collection(_shiftRequests)
+        .where('customerId', isEqualTo: customerId)
+        .snapshots()
+        .map((snap) {
+      final list = [
+        for (final doc in snap.docs) ShiftRequestModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) => (b.createdAt ?? DateTime(9999))
+          .compareTo(a.createdAt ?? DateTime(9999)));
+      return list;
+    });
+  }
+
+  /// Every customer's pending shift requests, oldest first (Admin's Approval
+  /// Queue).
+  Stream<List<ShiftRequestModel>> watchPendingShiftRequests() {
+    return _db
+        .collection(_shiftRequests)
+        .where('status', isEqualTo: ShiftRequestStatus.pending.name)
+        .snapshots()
+        .map((snap) {
+      final list = [
+        for (final doc in snap.docs) ShiftRequestModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) =>
+          (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
+      return list;
+    });
+  }
+
+  /// Admin approves or rejects a shift request, and the customer gets a
+  /// notification either way. Approving sets the customer's shift and moves
+  /// their milk lines into it, the same rule as Admin's Edit customer: each
+  /// line in the other slot moves (quantity, grade, start date kept) unless
+  /// that milk is already taken in the new shift. All in one batch, so it's
+  /// all or nothing. Rejecting changes nothing on the customer. Afterwards
+  /// call [DeliveryPlanningService.refreshCustomer] so today's and later
+  /// planned deliveries follow.
+  Future<void> respondToShiftRequest({
+    required ShiftRequestModel request,
+    required bool approve,
+    required String adminUid,
+    String? note,
+  }) async {
+    final batch = _db.batch();
+    batch.update(_db.collection(_shiftRequests).doc(request.id), {
+      'status':
+          (approve ? ShiftRequestStatus.approved : ShiftRequestStatus.rejected)
+              .name,
+      'decidedBy': adminUid,
+      'note': note,
+    });
+    if (approve) {
+      await _addShiftMove(batch, request.customerId, request.toShift);
+    }
+    final to = request.toShift.label;
+    _addNotification(
+      batch: batch,
+      targetUserRef: request.customerId,
+      type: approve ? 'requestApproved' : 'requestRejected',
+      message: approve
+          ? 'Admin approved your request: your milk now comes in the $to '
+              'shift.'
+          : 'Admin rejected your request to change to the $to shift.'
+              '${note == null || note.isEmpty ? '' : ' Note: $note'}',
+    );
+    await batch.commit();
+  }
+
+  /// Adds to [batch]: the customer's `shift` set to [to], and every
+  /// subscription in the other slot moved into [to] (new id for the new slot,
+  /// old one deleted), unless that milk already has a line in [to].
+  Future<void> _addShiftMove(
+      WriteBatch batch, String customerId, DeliverySlot to) async {
+    final subs = await getSubscriptions(customerId);
+    final inTarget = {
+      for (final s in subs)
+        if (s.slot == to) s.milkType
+    };
+    for (final s in subs) {
+      if (s.slot == to || inTarget.contains(s.milkType)) continue;
+      final moved = SubscriptionModel(
+        id: SubscriptionModel.idFor(customerId, s.milkType, to),
+        customerId: customerId,
+        milkType: s.milkType,
+        grade: s.grade,
+        quantityLitres: s.quantityLitres,
+        frequency: s.frequency,
+        startDate: s.startDate,
+        active: s.active,
+        timeSlot: to.name,
+      );
+      batch.set(_db.collection(_subscriptions).doc(moved.id), moved.toMap());
+      batch.delete(_db.collection(_subscriptions).doc(s.id));
+    }
+    batch.update(_db.collection(_customers).doc(customerId), {
+      'shift': to.name,
+    });
+  }
+
   static String _ymd(DateTime d) => '${d.year}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
@@ -317,13 +541,24 @@ class FirestoreService {
         .where('customerId', isEqualTo: customerId)
         .snapshots()
         .map((snap) {
-      final list = [
-        for (final doc in snap.docs) DeliveryModel.fromFirestore(doc),
-      ];
+      final list = _visibleDeliveries(snap);
       list.sort((a, b) => a.date.compareTo(b.date));
       return list;
     });
   }
+
+  /// Delivery rows from [snap], without rows taken off the list by
+  /// [DeliveryPlanningService.syncDeliveries] (`removed`, e.g. a deactivated
+  /// customer). Every delivery read goes through this, so a removed row never
+  /// shows on the delivery boy's list, Admin tracking, history or reports, yet
+  /// stays in Firestore. Filtered here, not in the query, because older rows
+  /// have no `removed` field and an equality filter would skip them.
+  static List<DeliveryModel> _visibleDeliveries(
+          QuerySnapshot<Map<String, dynamic>> snap) =>
+      [
+        for (final doc in snap.docs)
+          if (doc.data()['removed'] != true) DeliveryModel.fromFirestore(doc),
+      ];
 
   // ------------------------------------------------------------------ bills
 
@@ -368,8 +603,7 @@ class FirestoreService {
       String deliveryBoyId, DateTime date) {
     return _deliveriesForDateQuery(deliveryBoyId, date)
         .snapshots()
-        .map((snap) =>
-            [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)]);
+        .map(_visibleDeliveries);
   }
 
   /// One-shot version of [watchDeliveriesForDate], for the delivery boy's
@@ -378,7 +612,7 @@ class FirestoreService {
   Future<List<DeliveryModel>> getDeliveriesForDate(
       String deliveryBoyId, DateTime date) async {
     final snap = await _deliveriesForDateQuery(deliveryBoyId, date).get();
-    return [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)];
+    return _visibleDeliveries(snap);
   }
 
   Query<Map<String, dynamic>> _deliveriesForDateQuery(
@@ -397,13 +631,28 @@ class FirestoreService {
         .collection(_deliveries)
         .where('date', isEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(date)))
         .snapshots()
-        .map((snap) =>
-            [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)]);
+        .map(_visibleDeliveries);
   }
 
   /// Delivery boy marks one entry delivered/not-delivered (with an optional
   /// remark — the mandatory "not delivered" reason is folded into it by the
   /// caller). Sets `markedAt` to the server time.
+  /// Admin correction of one delivery row, for any date: status (including
+  /// back to pending or skipped), quantity and remark. Unlike [markDelivery],
+  /// which is the delivery boy's "done / not done" tap, this is not restricted
+  /// to those two statuses. `markedAt` is stamped only when the status is a
+  /// real mark (not pending).
+  ///
+  /// The row is stamped `adminEdited`, so
+  /// [DeliveryPlanningService.syncDeliveries] never overwrites Admin's own
+  /// correction with the subscription's plan.
+  Future<void> saveDelivery(DeliveryModel delivery) =>
+      _db.collection(_deliveries).doc(delivery.id).set({
+        ...delivery.toMap(
+            markStatus: delivery.status != DeliveryStatus.pending),
+        'adminEdited': true,
+      });
+
   Future<void> markDelivery(DeliveryModel delivery) {
     assert(delivery.status == DeliveryStatus.delivered ||
         delivery.status == DeliveryStatus.notDelivered);
@@ -473,7 +722,7 @@ class FirestoreService {
         .where('date', isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
         .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
         .get();
-    return [for (final doc in snap.docs) DeliveryModel.fromFirestore(doc)];
+    return _visibleDeliveries(snap);
   }
 
   /// Every payment across all customers whose date falls in [from]–[to]
@@ -505,9 +754,4 @@ class FirestoreService {
     return [for (final doc in snap.docs) BillModel.fromFirestore(doc)];
   }
 
-  /// Deterministic id (`<customerId>_<milkType>`) so re-saving a subscription
-  /// overwrites rather than duplicates it.
-  DocumentReference<Map<String, dynamic>> _subscriptionRef(
-          String customerId, MilkType type) =>
-      _db.collection(_subscriptions).doc('${customerId}_${type.name}');
 }

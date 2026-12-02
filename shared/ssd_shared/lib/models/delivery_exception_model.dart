@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'delivery_slot.dart';
 import 'price_model.dart';
 import 'subscription_model.dart';
 
@@ -21,16 +22,20 @@ enum ExceptionStatus { pending, approved, rejected }
 /// after a rejection), and each attempt must stay in their history rather
 /// than overwrite the last one. Requirements §4.2.4, §4.7, §5.5.
 ///
-/// A skip with a null [milkType] skips every milk type that day and is
-/// always [ExceptionScope.single] (Requirements §5.5 only offers "skip this
-/// date"; the single/onward choice is for quantity changes only). If a day
-/// has both an in-effect skip-all and a quantity change, the skip wins.
+/// A null [milkType] means every milk type, and a null [slot] means both
+/// delivery slots. So a skip with both null skips the whole day (the Admin
+/// calendar's "No delivery"), while a customer can skip just one line, e.g.
+/// cow in the evening. A skip is always [ExceptionScope.single] (Requirements
+/// §5.5 offers "skip this date"; the single/onward choice is for quantity
+/// changes only). If a day has both an applicable skip and a quantity change
+/// for the same line, the skip wins.
 class DeliveryExceptionModel {
   final String id;
   final String customerId;
   final DateTime date;
   final ExceptionType type;
-  final MilkType? milkType; // null = all milk types (skips only)
+  final MilkType? milkType; // null = all milk types
+  final DeliverySlot? slot; // null = both delivery slots
   final double? requestedQty; // litres, quantityChange only
   final ExceptionScope appliesFrom;
   final ExceptionStatus status;
@@ -44,6 +49,7 @@ class DeliveryExceptionModel {
     required DateTime date,
     required this.type,
     MilkType? milkType,
+    this.slot,
     this.requestedQty,
     ExceptionScope appliesFrom = ExceptionScope.single,
     this.status = ExceptionStatus.approved,
@@ -51,23 +57,23 @@ class DeliveryExceptionModel {
     this.note,
     this.createdAt,
   })  : date = PriceModel.dateOnly(date),
-        milkType = type == ExceptionType.skip ? null : milkType,
+        milkType = milkType,
         appliesFrom =
             type == ExceptionType.skip ? ExceptionScope.single : appliesFrom,
-        id = id ??
-            idFor(customerId, date,
-                type == ExceptionType.skip ? null : milkType, type);
+        id = id ?? idFor(customerId, date, milkType, type, slot);
 
   /// Deterministic id used for Admin-direct exceptions: one per customer +
   /// date + milk type + kind, so re-saving overwrites instead of duplicating.
   /// Not used for customer-submitted requests — see the class doc.
   static String idFor(
-      String customerId, DateTime date, MilkType? milkType, ExceptionType type) {
+      String customerId, DateTime date, MilkType? milkType, ExceptionType type,
+      [DeliverySlot? slot]) {
     final d = '${date.year}'
         '${date.month.toString().padLeft(2, '0')}'
         '${date.day.toString().padLeft(2, '0')}';
     final kind = type == ExceptionType.skip ? 'skip' : 'qty';
-    return '${customerId}_${d}_${kind}_${milkType?.name ?? 'all'}';
+    final slotPart = slot == null ? '' : '_${slot.name}';
+    return '${customerId}_${d}_${kind}_${milkType?.name ?? 'all'}$slotPart';
   }
 
   factory DeliveryExceptionModel.fromFirestore(
@@ -85,8 +91,11 @@ class DeliveryExceptionModel {
       ),
       milkType: milk == null
           ? null
-          : MilkType.values.firstWhere((t) => t.name == milk,
-              orElse: () => MilkType.cow),
+          : MilkType.values
+              .firstWhere((t) => t.name == milk, orElse: () => MilkType.cow),
+      slot: data['slot'] == null
+          ? null
+          : DeliverySlot.fromName(data['slot'] as String?),
       requestedQty: (data['requestedQty'] as num?)?.toDouble(),
       appliesFrom: ExceptionScope.values.firstWhere(
         (s) => s.name == data['appliesFrom'],
@@ -108,6 +117,7 @@ class DeliveryExceptionModel {
         'date': PriceModel.dayToTimestamp(date),
         'type': type.name,
         'milkType': milkType?.name,
+        'slot': slot?.name,
         'requestedQty': requestedQty,
         'appliesFrom': appliesFrom.name,
         'status': status.name,

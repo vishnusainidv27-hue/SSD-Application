@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
+import 'customer_day_screen.dart';
+
 /// Admin's day-wise, society-wise, delivery-boy-wise view of today's (or any
 /// day's) deliveries, with a live totals dashboard (Requirements §4.4).
 ///
@@ -9,16 +11,24 @@ import 'package:ssd_shared/ssd_shared.dart';
 /// nothing creates a day's `deliveries` rows automatically at midnight — this
 /// screen generates them itself, once, the first time Admin opens it for a
 /// given day (and lets Admin re-run it with Refresh). It's safe to re-run:
-/// [DeliveryPlanningService] never overwrites a row that already exists.
+/// [DeliveryPlanningService] never overwrites a marked or Admin-corrected row.
+/// Unmarked rows from today on are synced to each customer's current setup
+/// (quantity, milk, delivery boy), and a deactivated customer's rows are
+/// hidden (flagged `removed`, never deleted).
 class DeliveryTrackingScreen extends StatefulWidget {
   const DeliveryTrackingScreen({
     super.key,
     required this.firestoreService,
     required this.planningService,
+    this.authService,
   });
 
   final FirestoreService firestoreService;
   final DeliveryPlanningService planningService;
+
+  /// Used by the day editor (who approved a change). Defaults to the signed-in
+  /// Firebase user.
+  final AuthService? authService;
 
   @override
   State<DeliveryTrackingScreen> createState() => _DeliveryTrackingScreenState();
@@ -55,6 +65,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
   String? _deliveryBoyId;
   MilkType? _milkType;
   DeliveryStatus? _status;
+  DeliverySlot? _slot;
 
   Stream<List<DeliveryModel>> get _deliveries =>
       widget.firestoreService.watchAllDeliveriesForDate(_date);
@@ -76,11 +87,136 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
       if (mounted) {
         setState(() => _error =
             'Could not generate today\'s list. Check your connection and '
-            'tap Refresh.');
+                'tap Refresh.');
       }
     } finally {
       if (mounted) setState(() => _generating = false);
     }
+  }
+
+  /// Admin can change any row, on any date: quick Mark delivered / not
+  /// delivered for today and past days, and "Edit this day" (quantity, skip,
+  /// status, or planned changes for a future day) through [CustomerDayScreen].
+  Future<void> _openMarkSheet(
+      DeliveryModel d, String name, CustomerModel? customer) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final canMark = !d.date.isAfter(today);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(name, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text('${_milkLabel(d.milkType)} · ${d.quantityLitres} L · '
+                  '${_dateFormat.format(d.date)}'),
+              const SizedBox(height: 16),
+              if (canMark) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _mark(d, DeliveryStatus.delivered);
+                  },
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Mark delivered'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    final reason = await _pickReason();
+                    if (reason != null) {
+                      _mark(d, DeliveryStatus.notDelivered, remark: reason);
+                    }
+                  },
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Mark not delivered…'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              OutlinedButton.icon(
+                onPressed: customer == null
+                    ? null
+                    : () {
+                        Navigator.of(sheetContext).pop();
+                        _openDay(customer, d.date);
+                      },
+                icon: const Icon(Icons.edit_calendar_outlined),
+                label: Text(canMark
+                    ? 'Edit this day (quantity, skip, status)…'
+                    : 'Edit this day (quantity, skip)…'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDay(CustomerModel customer, DateTime date) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerDayScreen(
+        customer: customer,
+        date: date,
+        authService: widget.authService ?? AuthService(),
+        firestoreService: widget.firestoreService,
+        pricingService: widget.planningService.pricingService,
+      ),
+    ));
+  }
+
+  Future<String?> _pickReason() => showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Reason'),
+          children: [
+            for (final reason in const [
+              'Customer not home',
+              'Gate locked',
+              'Customer refused',
+              'Other',
+            ])
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(ctx).pop(reason),
+                child: Text(reason),
+              ),
+          ],
+        ),
+      );
+
+  Future<void> _mark(DeliveryModel d, DeliveryStatus status,
+      {String? remark}) async {
+    try {
+      await widget.firestoreService.markDelivery(DeliveryModel(
+        customerId: d.customerId,
+        date: d.date,
+        milkType: d.milkType,
+        grade: d.grade,
+        quantityLitres: d.quantityLitres,
+        rateApplied: d.rateApplied,
+        status: status,
+        remark: remark,
+        deliveryBoyId: d.deliveryBoyId,
+        timeSlot: d.timeSlot,
+      ));
+      _showMessage(status == DeliveryStatus.delivered
+          ? 'Marked delivered.'
+          : 'Marked not delivered.');
+    } catch (_) {
+      _showMessage('Could not save. Please try again.');
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _pickDate() async {
@@ -103,7 +239,8 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     final delivered = deliveries.fold<double>(
         0,
         (sum, d) =>
-            sum + (d.status == DeliveryStatus.delivered ? d.quantityLitres : 0));
+            sum +
+            (d.status == DeliveryStatus.delivered ? d.quantityLitres : 0));
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -143,6 +280,14 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
             ),
             const SizedBox(width: 8),
           ],
+          for (final s in DeliverySlot.values) ...[
+            FilterChip(
+              label: Text(s.label),
+              selected: _slot == s,
+              onSelected: (on) => setState(() => _slot = on ? s : null),
+            ),
+            const SizedBox(width: 8),
+          ],
           for (final t in MilkType.values) ...[
             FilterChip(
               label: Text(_milkLabel(t)),
@@ -163,9 +308,11 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
               ],
               child: Chip(
                 avatar: const Icon(Icons.two_wheeler_outlined, size: 18),
-                label: Text(
-                    boys.where((b) => b.id == _deliveryBoyId).firstOrNull?.name ??
-                        'Delivery boy'),
+                label: Text(boys
+                        .where((b) => b.id == _deliveryBoyId)
+                        .firstOrNull
+                        ?.name ??
+                    'Delivery boy'),
               ),
             ),
           if (societies.isNotEmpty) ...[
@@ -214,12 +361,10 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
         stream: _deliveries,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Could not load deliveries. Check your '
-                    'connection and Firestore rules.'),
-              ),
+            return const EmptyState(
+              icon: Icons.error_outline,
+              message: 'Could not load deliveries. Check your '
+                  'connection and Firestore rules.',
             );
           }
           if (!snapshot.hasData) {
@@ -244,6 +389,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                     for (final d in all)
                       if ((_status == null || d.status == _status) &&
                           (_milkType == null || d.milkType == _milkType) &&
+                          (_slot == null || d.timeSlot == _slot) &&
                           (_deliveryBoyId == null ||
                               d.deliveryBoyId == _deliveryBoyId) &&
                           (_society == null ||
@@ -297,14 +443,16 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                           color: color),
                                     ),
                                     title: Text(customer?.name ?? d.customerId),
+                                    onTap: () => _openMarkSheet(d,
+                                        customer?.name ?? d.customerId, customer),
                                     subtitle: Text(
                                       '${customer?.societyName ?? ''} · '
-                                      '${_milkLabel(d.milkType)} · '
+                                      '${_milkLabel(d.milkType)} · ${d.timeSlot.label} · '
                                       '${d.quantityLitres} L'
                                       '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}',
                                     ),
-                                    isThreeLine:
-                                        d.remark != null && d.remark!.isNotEmpty,
+                                    isThreeLine: d.remark != null &&
+                                        d.remark!.isNotEmpty,
                                     trailing: Text(_statusLabel(d.status),
                                         style: TextStyle(
                                             color: color,

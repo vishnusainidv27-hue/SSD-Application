@@ -37,3 +37,12 @@ Thumbs.db
 # Claude Code / tool logs
 .claude/
 firebase-debug.log
+
+# Local APK exports for manual testing — never committed
+/apks-for-testing/
+
+# Firebase Hosting deploy cache
+**/.firebase/
+
+# Kotlin compiler session files (created during Gradle builds)
+.kotlin/

@@ -1,6 +1,6 @@
 name: customer_app
 description: SSD Farm - Customer app (Android & iOS).
-version: 0.1.0+1
+version: 1.0.0+2
 publish_to: 'none'
 
 environment:
@@ -14,8 +14,9 @@ dependencies:
   firebase_core: ^3.0.0
   ssd_shared:
     path: ../shared/ssd_shared
+  ssd_ads:
+    path: ../shared/ssd_ads
   intl: ^0.19.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

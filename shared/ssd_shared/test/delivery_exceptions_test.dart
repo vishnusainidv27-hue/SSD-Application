@@ -13,15 +13,25 @@ void main() {
       DeliveryExceptionModel(
           customerId: customer, date: d, type: ExceptionType.skip);
 
-  test('a skip always applies to all milk types', () {
+  test('a skip with no milk type applies to all milk types', () {
+    final e = DeliveryExceptionModel(
+      customerId: 'c1',
+      date: DateTime(2026, 9, 25),
+      type: ExceptionType.skip,
+    );
+    expect(e.milkType, isNull);
+    expect(e.id, 'c1_20260925_skip_all');
+  });
+
+  test('a skip for one milk type keeps that milk type', () {
     final e = DeliveryExceptionModel(
       customerId: 'c1',
       date: DateTime(2026, 9, 25),
       type: ExceptionType.skip,
       milkType: MilkType.cow,
     );
-    expect(e.milkType, isNull);
-    expect(e.id, 'c1_20260925_skip_all');
+    expect(e.milkType, MilkType.cow);
+    expect(e.id, 'c1_20260925_skip_cow');
   });
 
   test('quantity changes are per milk type and keep the quantity', () {

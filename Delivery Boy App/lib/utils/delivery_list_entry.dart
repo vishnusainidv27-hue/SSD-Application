@@ -15,13 +15,15 @@ class DeliveryListEntry {
 List<DeliveryListEntry> filterDeliveryEntries(
   List<DeliveryListEntry> entries, {
   String query = '',
+  DeliverySlot? slot,
 }) {
   final q = query.trim().toLowerCase();
-  if (q.isEmpty) return entries;
   return [
     for (final e in entries)
-      if (e.customer.name.toLowerCase().contains(q) ||
-          e.customer.societyName.toLowerCase().contains(q))
+      if ((slot == null || e.delivery.timeSlot == slot) &&
+          (q.isEmpty ||
+              e.customer.name.toLowerCase().contains(q) ||
+              e.customer.societyName.toLowerCase().contains(q)))
         e,
   ];
 }
@@ -35,9 +37,12 @@ Map<String, Map<String, List<DeliveryListEntry>>> groupBySocietyAndBlock(
 ) {
   final result = <String, Map<String, List<DeliveryListEntry>>>{};
   for (final e in entries) {
-    final society =
-        e.customer.societyName.trim().isEmpty ? '(No society)' : e.customer.societyName.trim();
-    final block = e.customer.blockName.trim().isEmpty ? '(No block)' : e.customer.blockName.trim();
+    final society = e.customer.societyName.trim().isEmpty
+        ? '(No society)'
+        : e.customer.societyName.trim();
+    final block = e.customer.blockName.trim().isEmpty
+        ? '(No block)'
+        : e.customer.blockName.trim();
     result.putIfAbsent(society, () => {}).putIfAbsent(block, () => []).add(e);
   }
   for (final blocks in result.values) {
@@ -54,7 +59,8 @@ Map<String, Map<String, List<DeliveryListEntry>>> groupBySocietyAndBlock(
         society,
         Map.fromEntries(
           blocks.entries.toList()
-            ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())),
+            ..sort(
+                (a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())),
         ),
       ));
 }
