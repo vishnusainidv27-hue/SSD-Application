@@ -1,6 +1,6 @@
 name: admin_mobile_app
 description: SSD Farm - Admin mobile app (Android & iOS).
-version: 1.0.0+2
+version: 1.0.0+3
 publish_to: 'none'
 
 environment:
