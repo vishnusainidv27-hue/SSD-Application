@@ -837,9 +837,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Milk is delivered in this shift. Changing it moves all '
-                      'milk lines; one milk can still be set to the other '
-                      'slot below.',
+                      'All of this customer\'s milk is delivered in this '
+                      'shift. Changing it moves all their milk.',
                       style: theme.textTheme.bodySmall,
                     ),
                     _gap(),
@@ -857,28 +856,36 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // The customer's shift first; the other slot
-                            // below, for a milk delivered at the other time.
-                            for (final slot in [
-                              _shift,
-                              ...DeliverySlot.values.where((s) => s != _shift),
-                            ]) ...[
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 8, bottom: 4),
-                                child: Text(
-                                    slot == _shift
-                                        ? '${slot.label} delivery (shift)'
-                                        : '${slot.label} delivery (optional)',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w700)),
+                            // Only the shift's milk list: the Morning/Evening
+                            // tabs above pick the slot. The other slot is
+                            // shown only for an existing customer who already
+                            // takes milk there (split before shifts existed),
+                            // so that milk is never hidden while still being
+                            // delivered; unticking it removes it.
+                            for (final type in MilkType.values)
+                              _milkSection(
+                                  type, _shift, _gradesFor(type, prices)),
+                            for (final other in DeliverySlot.values.where(
+                                (s) =>
+                                    s != _shift &&
+                                    MilkType.values.any(
+                                        (t) => _subscribed[(t, s)]!))) ...[
+                              const Divider(height: 24),
+                              Text(
+                                'Also delivered in the ${other.label}',
+                                style: theme.textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                'This customer already takes milk in the '
+                                '${other.label}. Untick it to deliver only '
+                                'in the ${_shift.label} shift.',
+                                style: theme.textTheme.bodySmall,
                               ),
                               for (final type in MilkType.values)
-                                _milkSection(
-                                    type, slot, _gradesFor(type, prices)),
+                                if (_subscribed[(type, other)]!)
+                                  _milkSection(
+                                      type, other, _gradesFor(type, prices)),
                             ],
                           ],
                         );
