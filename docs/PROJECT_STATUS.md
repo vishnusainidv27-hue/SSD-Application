@@ -964,6 +964,34 @@ every day's milk. They also said **do not delete anything**.
   Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
   customers on Add/Edit and their rows follow.
 
+## Release status, 2 Dec 2026 (version 1.0.0+3)
+
+- All three apps are at `1.0.0+3` (version code 2 had already been uploaded
+  to Play from older code). Signed release APKs for side-loading are at
+  `C:\Users\admin\Desktop\SSD Farm APKs\SSD-Farm-{Customer,Delivery,Admin}-1.0.0.apk`.
+  The user shares them with members until the Play listing is live.
+  APKs side-loaded this way are signed with the upload key, while Play
+  installs are re-signed by Google, so members must **uninstall the APK
+  before installing from Play** (their data is in Firebase; they just log in
+  again).
+- Play Console (developer account "Crackers & Gamer"): each app's "Closed
+  testing - Alpha" draft release now holds only `3 (1.0.0)`. The crashing
+  version 1 and the older version 2 were removed. Phone screenshots were
+  uploaded (Customer 5, Delivery 2, Admin 4), taken on the Redmi with the
+  test customer only and cropped to 1080×2132, which removes the test-ad
+  banner and the nav bar and keeps the ratio within 2:1. Listings are saved
+  as drafts.
+- Still blocking "Send for review" (user-only):
+  1. App content → **Sign in details** for each app (the test mobile number
+     and password; Claude Code doesn't enter passwords), which unlocks
+     **Target audience** (18+) and the **Data safety** submit.
+  2. **Countries**: the Alpha tracks are "synced with Production". The
+     country table selects every row, but its Edit button stays disabled
+     under automation. The user sets countries in Production → Countries /
+     regions (or unsyncs the track).
+  3. Personal developer account: 12+ testers opted in for 14 days before
+     Production access (the tester list has 2).
+
 ## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
 
 The user asked that a quantity change "reflect in all places including
