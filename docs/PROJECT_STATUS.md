@@ -991,6 +991,13 @@ every day's milk. They also said **do not delete anything**.
   real) and sent the changes. SSD Farm Admin followed the same day, once the user saved its Sign in
   details: Target audience (18+), Data safety, listing (AI declaration: no)
   and release sent; all three apps show "Changes in review".
+- **Approved (closed testing live)**: SSD Farm and SSD Farm Delivery passed
+  review the same day (Home: "Closed testing", tracks Active). Join links:
+  https://play.google.com/apps/testing/com.ssdfarm.customer and
+  https://play.google.com/apps/testing/com.ssdfarm.delivery (Play page:
+  https://play.google.com/store/apps/details?id=com.ssdfarm.customer /
+  ...delivery). Only accounts on the "SSD Farm testers" list can join.
+  SSD Farm Admin was still in review.
 - The blockers below were resolved for Customer and Delivery (kept for history):
 - Still blocking "Send for review" (user-only):
   1. App content → **Sign in details** for each app (the test mobile number
