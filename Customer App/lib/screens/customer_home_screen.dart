@@ -225,20 +225,35 @@ class _UpcomingDeliveryCard extends StatelessWidget {
                   return const Text('No milk subscription set up yet. '
                       'Contact Admin to get started.');
                 }
-                final todayPlan = plannedDeliveriesForDate(
-                    subscriptions: subs, exceptions: exceptions, date: today);
-                final tomorrowPlan = plannedDeliveriesForDate(
-                    subscriptions: subs,
-                    exceptions: exceptions,
-                    date: tomorrow);
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _dayRow(theme, 'Today', Icons.today_outlined, todayPlan),
-                    const Divider(),
-                    _dayRow(theme, 'Tomorrow', Icons.event_outlined, tomorrowPlan),
-                  ],
+                return StreamBuilder<List<DeliveryModel>>(
+                  stream: firestoreService.watchDeliveries(customerId),
+                  builder: (context, delSnap) {
+                    final rows = delSnap.data ?? const <DeliveryModel>[];
+                    final todayPlan = _withActualRows(
+                        plannedDeliveriesForDate(
+                            subscriptions: subs,
+                            exceptions: exceptions,
+                            date: today),
+                        rows,
+                        today);
+                    final tomorrowPlan = _withActualRows(
+                        plannedDeliveriesForDate(
+                            subscriptions: subs,
+                            exceptions: exceptions,
+                            date: tomorrow),
+                        rows,
+                        tomorrow);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _dayRow(
+                            theme, 'Today', Icons.today_outlined, todayPlan),
+                        const Divider(),
+                        _dayRow(theme, 'Tomorrow', Icons.event_outlined,
+                            tomorrowPlan),
+                      ],
+                    );
+                  },
                 );
               },
             );
@@ -246,6 +261,37 @@ class _UpcomingDeliveryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The plan for [day], with each line replaced by that day's real delivery
+  /// row when one exists, so a quantity or skip Admin set on that exact day
+  /// shows here just as it does in the delivery list and the bill.
+  static List<PlannedDelivery> _withActualRows(
+      List<PlannedDelivery> plan, List<DeliveryModel> rows, DateTime day) {
+    DeliveryModel? rowFor(PlannedDelivery p) {
+      for (final r in rows) {
+        if (DateUtils.isSameDay(r.date, day) &&
+            r.milkType == p.milkType &&
+            r.timeSlot == p.slot) {
+          return r;
+        }
+      }
+      return null;
+    }
+
+    return [
+      for (final p in plan)
+        if (rowFor(p) case final r?)
+          PlannedDelivery(
+            milkType: p.milkType,
+            grade: p.grade,
+            slot: p.slot,
+            quantityLitres: r.quantityLitres,
+            skipped: r.status == DeliveryStatus.skipped,
+          )
+        else
+          p,
+    ];
   }
 
   Widget _dayRow(
