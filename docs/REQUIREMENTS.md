@@ -162,7 +162,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 ### 4.2.1 Login Credentials
 
-- Customer's mobile number (used as the login ID)
+- Customer's mobile number (used as the login ID), exactly 10 digits — the same rule applies to every mobile number in the apps
 
 - System-generated or Admin-typed password (shown to Admin to share with the customer). Passwords are set and changed only by Admin; customers have no in-app option to change their own password
 
@@ -198,11 +198,13 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Delivery frequency: Daily / Alternate days / Custom weekly pattern (e.g. skip Sundays)
 
-- Subscription start date
+- Subscription start date — chosen by Admin on Add/Edit customer. Any date is allowed, including a past date up to 366 days back; a past start creates that customer's delivery entries from that date to today, each at the rate effective on its own day
 
 - Advance date-wise exceptions: Admin can mark specific upcoming dates as “no delivery” or “different quantity” directly while creating or later editing the customer (a simple calendar picker with multi-select)
 
-- Delivery time slot (Morning / Evening) if the business runs two shifts
+- Delivery slots: each milk line is delivered in the Morning (default) or the Evening, and the customer can take both milk types in the same slot or split them across the two. Each line has its own quantity. Shown to Customer, Delivery Boy and Admin
+
+- Delivery shift (added Dec 2026): every customer has a shift, Morning or Evening, chosen by Admin on Add customer and editable on Edit customer. It is the customer's default slot: new milk lines start in it, and changing it moves all of the customer's milk lines to the new shift (a milk already taken in both slots is left as is). One milk line can still be set to the other slot. Today's and later planned deliveries follow the change; delivered and past days never change. Existing customers count as Morning, which matches their previous default, so their data is unaffected. Admin's customer list shows each customer's shift and can filter by it; the Customer App shows it (read-only) on the home header and profile. Only Admin changes it directly (enforced in the Firestore rules too). A customer can ask for the other shift from the Customer App (Profile → Delivery shift → Request …); the request goes to Admin's Approval Queue, the shift stays as it was until Admin approves, approving applies the same "move all milk lines" rule and refreshes today's and later deliveries, rejecting changes nothing, and the customer is notified either way. One pending shift request per customer at a time
 
 - Assign a default Delivery Boy / route to this customer
 
@@ -214,11 +216,17 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Filter by society, delivery boy/route, milk type, active vs. paused subscription, and date of joining
 
-- Edit / deactivate / reactivate / delete a customer
+- Edit / deactivate / reactivate / delete a customer. Delete removes the customer's login, profile and subscriptions, requires the customer's current password (Firebase Auth can't delete another user without it on the Spark plan), and keeps their delivery, bill and payment history. The same mobile number can then be used to create the customer again, which creates a new account with a new password
+
+- Admin can view every login (customers, delivery boys, admins) in one list and delete any of them except their own account, using the same rule above. After deletion, the login can be recreated with the same mobile number through Create login (or Add customer)
 
 - Bulk actions: e.g. reassign all customers of Society X to a different delivery boy
 
 ## 4.4 Delivery Tracking (Admin view)
+
+- Admin can mark any delivery as delivered or not delivered (with a reason) on the delivery boy's behalf, for today or a past day. Future and skipped days can't be marked. Bills count only delivered rows
+
+- From a customer's delivery calendar, tapping a date shows that day's status for each slot and milk (delivered, not delivered, pending, skipped), with quantity and rate. Admin can correct a past or today entry (status, quantity, skip, or back to pending), and can skip or change the quantity of an upcoming day for one milk and slot
 
 - Day-wise, society-wise, and delivery-boy-wise delivery status: Delivered / Not Delivered / Skipped-by-customer / Pending
 
@@ -250,6 +258,32 @@ This is one of the most important business rules and is treated as a first-class
 
 *Example: a customer's September bill with a price change on 15-Aug does not affect September at all — within one bill period, each day is simply priced at whatever was effective that day, so a mid-month change automatically produces a mixed-rate bill for that month.*
 
+### 4.5.1 Milk Grades — multiple independently-priced rates per milk type (Admin-only)
+
+A milk type is not limited to a single rate. Admin can define any number of named
+**grades** per milk type (e.g. Cow — "Standard" and Cow — "Premium"), each with its
+own completely independent date-effective price history, using the same rules as
+§4.5 above (append-only, closed the day before a new rate starts, never rewrites
+history). Changing one grade's rate never touches another grade's — including
+other grades of the *same* milk type.
+
+- Grades are created from the Prices screen: Admin gives the new grade a name and
+  its first rate/effective date. There is no separate "manage grades" screen —
+  a grade exists exactly when it has at least one price record.
+- When onboarding or editing a customer (§4.2.4), Admin assigns each subscribed
+  milk type to one of its existing grades. If a milk type has only ever had one
+  grade, the grade picker doesn't appear at all — this keeps the common case
+  (one rate per milk type, the default "Standard" grade) exactly as simple as
+  before grades existed.
+- **This is strictly an Admin-side pricing concept.** The customer's own app,
+  and every customer-facing screen anywhere in the system, only ever shows the
+  milk type ("Cow"/"Buffalo") — never the grade. Grade only appears on
+  Admin-only screens (Prices, Add/Edit Customer, price-change notifications
+  when more than one grade is in play).
+- A delivery is always priced using its own customer's own subscribed grade for
+  that milk type, looked up on the delivery's date — the effective-dating rule
+  in §4.5 point 3 applies per grade exactly as it does per milk type.
+
 ## 4.6 Billing & Invoicing
 
 - Auto-generate a bill per customer for a selected period (typically monthly, but any custom date range supported)
@@ -276,7 +310,11 @@ This is one of the most important business rules and is treated as a first-class
 
 ## 4.8 Delivery Boy Management
 
-- Create/edit/deactivate delivery boy accounts (name, mobile, password, assigned societies/routes, and a profile photo — photo upload is deferred: it needs Cloud Storage, which is not enabled on the Spark plan; on hold pending a future Blaze-plan decision, see § 2.4)
+- Create/edit/deactivate/delete delivery boy accounts (name, mobile, password, assigned societies/routes, and a profile photo — photo upload is deferred: it needs Cloud Storage, which is not enabled on the Spark plan; on hold pending a future Blaze-plan decision, see § 2.4)
+
+- Admin's Delivery boys screen lists every delivery boy and lets Admin edit the name, reset the password, deactivate or reactivate the login, and delete the login (same rule as §4.3: the current password is required, and history is kept). The mobile number cannot be edited, because it is the login id; to change it, delete and recreate the login
+
+- A customer created through Create login gets a customer profile with blank address and no milk type, so they appear in the Customers list and can be completed with Edit (address, map pin, milk type). Use Add customer to set these up in one go
 
 - Delivery boy logins are created through the same screen/flow as customer logins, so the same copy/share credentials step described in § 4.2.1 applies: after creation Admin gets the mobile number and password with Copy and Share buttons and a pre-filled message to send to the delivery boy. As with customers, passwords are set and changed only by Admin
 
@@ -317,7 +355,7 @@ This is one of the most important business rules and is treated as a first-class
 
 ## 5.2 Home / Dashboard
 
-- Today's/tomorrow's scheduled delivery (milk type + quantity)
+- Today's/tomorrow's scheduled delivery (milk type + quantity + Morning/Evening)
 
 - Current outstanding amount and last payment date
 
@@ -345,7 +383,7 @@ This is one of the most important business rules and is treated as a first-class
 
 This directly implements the requested rule that any change must ask whether it applies to one day only or from that date onward, and always requires Admin approval before taking effect.
 
-1.  Customer selects an upcoming date (past/today's already-in-progress delivery cannot be changed).
+1.  Customer selects an upcoming date (past/today's already-in-progress delivery cannot be changed) and the milk and slot (Morning, Evening or Both) the request is for. A skip can be for one milk or all milk.
 
 2.  Customer chooses: “Skip delivery on this date” or “Change quantity”.
 

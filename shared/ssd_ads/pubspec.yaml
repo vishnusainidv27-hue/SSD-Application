@@ -1,0 +1,18 @@
+name: ssd_ads
+description: AdMob banner (with Google UMP consent) shared by the three SSD Farm mobile apps. Kept out of ssd_shared so the Admin Web build never imports it.
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: ">=3.19.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_mobile_ads: ^9.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0

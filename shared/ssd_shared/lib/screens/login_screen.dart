@@ -26,8 +26,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const int _minMobileDigits = 10;
-  static const int _maxMobileDigits = 15;
+  static const int _mobileDigits = AuthService.mobileNumberLength;
 
   final _formKey = GlobalKey<FormState>();
   final _mobileController = TextEditingController();
@@ -47,8 +46,8 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _validateMobile(String? value) {
     final mobile = value?.trim() ?? '';
     if (mobile.isEmpty) return 'Enter your mobile number';
-    if (mobile.length < _minMobileDigits) {
-      return 'Enter a valid mobile number';
+    if (mobile.length != _mobileDigits) {
+      return 'Enter a $_mobileDigits-digit mobile number';
     }
     return null;
   }
@@ -169,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       autofillHints: const [AutofillHints.telephoneNumber],
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(_maxMobileDigits),
+                        LengthLimitingTextInputFormatter(_mobileDigits),
                       ],
                       decoration: const InputDecoration(
                         labelText: 'Mobile number',

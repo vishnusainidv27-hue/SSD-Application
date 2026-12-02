@@ -51,12 +51,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDLj2kWuFQu0WVqAgsF7N1V-GMR8Afd1zA',
-    appId: '1:990161514967:android:d2e2c5118b788028005b92',
+    appId: '1:990161514967:android:64af7c47298a4b7b005b92',
     messagingSenderId: '990161514967',
     projectId: 'ssd-farm',
     storageBucket: 'ssd-farm.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDXB83ro_7Ju7A5XmG9zyQLJk-Of6bO2Sw',
     appId: '1:990161514967:ios:1d4c54b1265218b9005b92',

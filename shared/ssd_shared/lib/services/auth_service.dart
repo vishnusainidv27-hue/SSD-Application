@@ -30,6 +30,23 @@ class AuthService {
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
 
+  /// Every mobile number in the apps is exactly this many digits.
+  static const int mobileNumberLength = 10;
+
+  /// Form validator for a required mobile number: exactly 10 digits.
+  static String? validateMobileNumber(String? value) {
+    final mobile = (value ?? '').trim();
+    if (mobile.isEmpty) return 'Enter a mobile number';
+    if (!RegExp('^[0-9]{$mobileNumberLength}\$').hasMatch(mobile)) {
+      return 'Enter a $mobileNumberLength-digit mobile number';
+    }
+    return null;
+  }
+
+  /// As [validateMobileNumber], but a blank value is allowed (optional alternate number).
+  static String? validateOptionalMobileNumber(String? value) =>
+      (value ?? '').trim().isEmpty ? null : validateMobileNumber(value);
+
   /// Normalizes a mobile number to its last 10 digits: all non-digits are
   /// stripped, so '+91 98765-43210' and '9876543210' both give '9876543210'.
   /// Throws [ArgumentError] if there are fewer than 10 digits.
@@ -147,6 +164,41 @@ class AuthService {
         password: oldPassword,
       );
       await credential.user!.updatePassword(newPassword);
+    });
+  }
+
+  /// Admin-only. Permanently deletes a user's login and profile so the same
+  /// mobile number can be used to create them again.
+  ///
+  /// A client cannot delete another user's Auth account, so this signs in as
+  /// them on a temporary FirebaseApp — which is why Admin must supply the
+  /// user's current [password] (the same constraint as [changeUserPassword]).
+  ///
+  /// Order matters: [deleteProfile] runs first, while the Auth account still
+  /// exists. If it throws, nothing has been deleted and Admin can simply retry.
+  /// If the Auth delete then fails, the account is left with no profile, which
+  /// cannot log in (role is missing) and is removed by retrying the delete.
+  ///
+  /// Throws [FirebaseAuthException] for a wrong password, and [StateError] if
+  /// Admin tries to delete the account they are signed in with.
+  Future<void> deleteUserAccount({
+    required String mobile,
+    required String password,
+    required Future<void> Function(String uid) deleteProfile,
+  }) {
+    final email = mobileToAuthEmail(mobile);
+    return _withTempAuth((tempAuth) async {
+      final credential = await tempAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final user = credential.user!;
+      if (user.uid == _auth.currentUser?.uid) {
+        throw StateError(
+            'You cannot delete the account you are signed in with.');
+      }
+      await deleteProfile(user.uid);
+      await user.delete();
     });
   }
 

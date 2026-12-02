@@ -47,13 +47,44 @@ service cloud.firestore {
           (request.auth.uid == customerId || isAdmin() ||
               (role() == 'deliveryBoy' &&
                   resource.data.assignedDeliveryBoyId == request.auth.uid));
-      allow write: if isSignedIn() && isAdmin();
+      // A customer may edit their own profile (name, alternate number,
+      // address, map pin, photo — Requirements §5.6), but can never touch
+      // `mobile` (their login id), `active`, `assignedDeliveryBoyId` or
+      // `milkTypes` (subscription changes only ever go through the Phase 5
+      // request/approval flow) — enforced here, not just hidden in the UI.
+      allow update: if isSignedIn() && isActiveUser() &&
+          (isAdmin() ||
+              (request.auth.uid == customerId &&
+                  request.resource.data.mobile == resource.data.mobile &&
+                  request.resource.data.active == resource.data.active &&
+                  request.resource.data.assignedDeliveryBoyId ==
+                      resource.data.assignedDeliveryBoyId &&
+                  request.resource.data.milkTypes == resource.data.milkTypes &&
+                  // Delivery shift is Admin-only. Customers saved before
+                  // shifts existed have no field, which counts as morning.
+                  request.resource.data.get('shift', 'morning') ==
+                      resource.data.get('shift', 'morning')));
+      allow create, delete: if isSignedIn() && isAdmin();
     }
 
     match /subscriptions/{docId} {
       allow read: if isSignedIn() && isActiveUser() &&
           (resource.data.customerId == request.auth.uid || isAdmin());
       allow write: if isSignedIn() && isAdmin();
+    }
+
+    // A customer's request to change their delivery shift. They may create
+    // their own, only as `pending` and only for a real shift value; the shift
+    // itself (customers.shift) is only changed by Admin approving it.
+    match /shiftRequests/{docId} {
+      allow read: if isSignedIn() && isActiveUser() &&
+          (resource.data.customerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isActiveUser() &&
+          (isAdmin() ||
+              (request.resource.data.customerId == request.auth.uid &&
+                  request.resource.data.status == 'pending' &&
+                  request.resource.data.toShift in ['morning', 'evening']));
+      allow update, delete: if isSignedIn() && isAdmin();
     }
 
     match /deliveryExceptions/{docId} {

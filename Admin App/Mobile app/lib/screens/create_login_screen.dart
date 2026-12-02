@@ -9,9 +9,21 @@ import '../widgets/credentials_share_dialog.dart';
 /// customer, delivery boy or another admin. Uses [AuthService.createUserAccount],
 /// which leaves the Admin's own session untouched.
 class CreateLoginScreen extends StatefulWidget {
-  const CreateLoginScreen({super.key, required this.authService});
+  const CreateLoginScreen({
+    super.key,
+    required this.authService,
+    this.initialRole,
+    this.firestoreService,
+  });
 
   final AuthService authService;
+
+  /// Used to write a customer's profile so they appear in the Customers list.
+  /// Defaults to the app-wide Firestore instance.
+  final FirestoreService? firestoreService;
+
+  /// Role preselected in the form (e.g. 'deliveryBoy' from Delivery boys).
+  final String? initialRole;
 
   @override
   State<CreateLoginScreen> createState() => _CreateLoginScreenState();
@@ -26,7 +38,7 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
   final _mobileController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  String _role = _roles.first;
+  late String _role = widget.initialRole ?? _roles.first;
   bool _loading = false;
   bool _obscurePassword = true;
   String? _error;
@@ -52,12 +64,15 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
     final mobile = AuthService.normalizeMobile(_mobileController.text.trim());
     final password = _passwordController.text;
     try {
-      await widget.authService.createUserAccount(
+      final uid = await widget.authService.createUserAccount(
         mobile: mobile,
         password: password,
         name: name,
         role: _role,
       );
+      if (_role == 'customer') {
+        await _createCustomerProfile(uid, name, mobile, password);
+      }
       if (!mounted) return;
       _formKey.currentState?.reset();
       _nameController.clear();
@@ -65,7 +80,7 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
       _passwordController.clear();
       setState(() {
         _loading = false;
-        _role = _roles.first;
+        _role = widget.initialRole ?? _roles.first;
       });
       // The password is never stored, so this is Admin's one chance to send it
       // to the user and keep a record in their own sent messages.
@@ -87,6 +102,41 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
       _fail('Enter a valid 10-digit mobile number.');
     } catch (_) {
       _fail('Something went wrong. Please try again.');
+    }
+  }
+
+  /// A customer needs a `customers` document to appear in the Customers list
+  /// and be editable there. Address and milk type are filled in later through
+  /// Edit, so this creates the profile with those fields blank. If the profile
+  /// can't be written, the new login is removed again so no half-made account
+  /// is left behind.
+  Future<void> _createCustomerProfile(
+      String uid, String name, String mobile, String password) async {
+    final firestore = widget.firestoreService ?? FirestoreService();
+    try {
+      await firestore.createCustomer(
+        CustomerModel(
+          id: uid,
+          name: name,
+          mobile: mobile,
+          societyName: '',
+          blockName: '',
+          floor: '',
+          flatNumber: '',
+          landmark: '',
+          finalAddress: '',
+        ),
+        const [],
+      );
+    } catch (_) {
+      try {
+        await widget.authService.deleteUserAccount(
+          mobile: mobile,
+          password: password,
+          deleteProfile: (_) async {},
+        );
+      } catch (_) {}
+      rethrow;
     }
   }
 
@@ -153,21 +203,15 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
                       textInputAction: TextInputAction.next,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
+                        LengthLimitingTextInputFormatter(
+                            AuthService.mobileNumberLength),
                       ],
                       decoration: const InputDecoration(
                         labelText: 'Mobile number',
                         prefixIcon: Icon(Icons.phone_outlined),
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) {
-                        final mobile = v?.trim() ?? '';
-                        if (mobile.isEmpty) return 'Enter a mobile number';
-                        if (mobile.length < 10) {
-                          return 'Enter a valid mobile number';
-                        }
-                        return null;
-                      },
+                      validator: AuthService.validateMobileNumber,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(

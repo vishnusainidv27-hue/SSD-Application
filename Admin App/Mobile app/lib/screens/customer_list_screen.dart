@@ -3,6 +3,7 @@ import 'package:ssd_shared/ssd_shared.dart';
 
 import '../utils/customer_filter.dart';
 import '../widgets/credentials_share_dialog.dart';
+import '../widgets/delete_user_dialog.dart';
 import '../widgets/reset_password_dialog.dart';
 import 'add_edit_customer_screen.dart';
 import 'bill_generation_screen.dart';
@@ -31,7 +32,7 @@ class CustomerListScreen extends StatefulWidget {
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-enum _CustomerAction { edit, calendar, bill, resetPassword, toggleActive }
+enum _CustomerAction { edit, calendar, bill, resetPassword, toggleActive, delete }
 
 class _CustomerListScreenState extends State<CustomerListScreen> {
   final _searchController = TextEditingController();
@@ -41,6 +42,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   String _query = '';
   String? _society;
   MilkType? _milkType;
+  DeliverySlot? _shift;
   CustomerStatusFilter _status = CustomerStatusFilter.all;
 
   @override
@@ -55,6 +57,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         builder: (_) => AddEditCustomerScreen(
           authService: widget.authService,
           firestoreService: widget.firestoreService,
+          pricingService: widget.pricingService,
           customer: customer,
         ),
       ),
@@ -96,7 +99,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final newPassword = await showResetPasswordDialog(
       context,
       authService: widget.authService,
-      customer: customer,
+      name: customer.name,
+      mobile: customer.mobile,
     );
     if (newPassword == null || !mounted) return;
     await showCredentialsShareDialog(
@@ -134,15 +138,42 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     try {
       await widget.firestoreService
           .setCustomerActive(customer.id, !customer.active);
-      _snack(deactivating
-          ? '${customer.name} deactivated.'
-          : '${customer.name} reactivated.');
     } catch (_) {
       _snack('Could not update ${customer.name}. Please try again.');
+      return;
+    }
+    try {
+      // Deactivated: today's and later unmarked rows leave the delivery list
+      // (kept in Firestore, not deleted). Reactivated: they come back.
+      await DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      ).refreshCustomer(customer.id);
+      _snack(deactivating
+          ? '${customer.name} deactivated and removed from the delivery list.'
+          : '${customer.name} reactivated and back on the delivery list.');
+    } catch (_) {
+      _snack('${customer.name} updated, but the delivery list could not be '
+          'refreshed. Open Delivery tracking and tap Refresh.');
     }
   }
 
+  Future<void> _delete(CustomerModel customer) async {
+    final deleted = await showDeleteUserDialog(
+      context,
+      authService: widget.authService,
+      firestoreService: widget.firestoreService,
+      name: customer.name,
+      mobile: customer.mobile,
+    );
+    if (deleted == true) _snack('${customer.name} deleted.');
+  }
+
   String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
+
+  IconData _shiftIcon(DeliverySlot s) => s == DeliverySlot.morning
+      ? Icons.wb_sunny_outlined
+      : Icons.nights_stay_outlined;
 
   Widget _filters(List<String> societies) {
     return SingleChildScrollView(
@@ -167,6 +198,15 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
               label: Text(_milkLabel(t)),
               selected: _milkType == t,
               onSelected: (on) => setState(() => _milkType = on ? t : null),
+            ),
+            const SizedBox(width: 8),
+          ],
+          for (final s in DeliverySlot.values) ...[
+            FilterChip(
+              avatar: Icon(_shiftIcon(s), size: 18),
+              label: Text(s.label),
+              selected: _shift == s,
+              onSelected: (on) => setState(() => _shift = on ? s : null),
             ),
             const SizedBox(width: 8),
           ],
@@ -204,16 +244,15 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       if (c.flatNumber.isNotEmpty) 'Flat ${c.flatNumber}',
     ].join(' · ');
     final milk = c.milkTypes.map(_milkLabel).join(' + ');
-    final initial = c.name.trim().isEmpty ? '?' : c.name.trim()[0].toUpperCase();
 
     return ListTile(
       enabled: c.active,
-      leading: CircleAvatar(child: Text(initial)),
+      leading: CustomerAvatar(customer: c, radius: 20),
       title: Text(c.name),
       subtitle: Text([
         c.mobile,
         if (details.isNotEmpty) details,
-        if (milk.isNotEmpty) milk,
+        [if (milk.isNotEmpty) milk, '${c.shift.label} shift'].join(' · '),
       ].join('\n')),
       isThreeLine: true,
       onTap: () => _openAddEdit(c),
@@ -239,6 +278,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                   _resetPassword(c);
                 case _CustomerAction.toggleActive:
                   _toggleActive(c);
+                case _CustomerAction.delete:
+                  _delete(c);
               }
             },
             itemBuilder: (_) => [
@@ -256,6 +297,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                 value: _CustomerAction.toggleActive,
                 child: Text(c.active ? 'Deactivate' : 'Reactivate'),
               ),
+              const PopupMenuItem(
+                  value: _CustomerAction.delete, child: Text('Delete login')),
             ],
           ),
         ],
@@ -276,15 +319,10 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         stream: _customers,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Could not load customers. Check your connection and '
+            return const EmptyState(
+              icon: Icons.error_outline,
+              message: 'Could not load customers. Check your connection and '
                   'Firestore rules.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
             );
           }
           if (!snapshot.hasData) {
@@ -302,6 +340,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
             query: _query,
             society: _society,
             milkType: _milkType,
+            shift: _shift,
             status: _status,
           );
 

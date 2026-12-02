@@ -42,11 +42,17 @@ void main() {
         assignedDeliveryBoyId: boyId,
       );
 
-  SubscriptionModel sub(String customerId, MilkType type, {double qty = 1}) =>
+  SubscriptionModel sub(
+    String customerId,
+    MilkType type, {
+    double qty = 1,
+    String grade = PriceModel.defaultGrade,
+  }) =>
       SubscriptionModel(
         id: '${customerId}_${type.name}',
         customerId: customerId,
         milkType: type,
+        grade: grade,
         quantityLitres: qty,
         frequency: 'daily',
         startDate: DateTime(2026, 1, 1),
@@ -83,6 +89,30 @@ void main() {
     expect(deliveries.single.quantityLitres, 1.5);
     expect(deliveries.single.rateApplied, 62);
     expect(deliveries.single.deliveryBoyId, 'boy1');
+  });
+
+  test('prices a delivery at the rate for the subscription\'s own grade',
+      () async {
+    await pricingService.setNewRate(
+        milkType: MilkType.cow,
+        grade: 'Premium',
+        ratePerLitre: 80,
+        effectiveFrom: DateTime(2026, 1, 1),
+        changedBy: 'admin1');
+    await pricingService.setNewRate(
+        milkType: MilkType.cow,
+        ratePerLitre: 62, // Standard grade
+        effectiveFrom: DateTime(2026, 1, 1),
+        changedBy: 'admin1');
+    await setup(
+      c: customer('c1', milk: [MilkType.cow]),
+      subs: [sub('c1', MilkType.cow, qty: 1, grade: 'Premium')],
+    );
+
+    await planningService.generateDeliveriesForDate(today);
+    final delivery = (await firestoreService.watchDeliveries('c1').first).single;
+    expect(delivery.grade, 'Premium');
+    expect(delivery.rateApplied, 80);
   });
 
   test('an approved skip generates a skipped row with zero quantity',

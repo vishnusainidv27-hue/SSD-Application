@@ -44,9 +44,12 @@ Color _statusColor(BuildContext context, ExceptionStatus s) {
 String _describe(DeliveryExceptionModel e) {
   final scope =
       e.appliesFrom == ExceptionScope.onward ? ' (from this date onward)' : '';
-  return e.type == ExceptionType.skip
-      ? 'Skip delivery'
-      : '${_milkLabel(e.milkType!)}: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
+  final slot = e.slot == null ? 'both slots' : e.slot!.label;
+  if (e.type == ExceptionType.skip) {
+    final milk = e.milkType == null ? 'all milk' : _milkLabel(e.milkType!);
+    return 'Skip $milk · $slot';
+  }
+  return '${_milkLabel(e.milkType!)} · $slot: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
 }
 
 class _RequestsScreenState extends State<RequestsScreen> {
@@ -54,7 +57,8 @@ class _RequestsScreenState extends State<RequestsScreen> {
       widget.firestoreService.watchExceptions(widget.customerId);
 
   Future<void> _openForm() async {
-    final subs = await widget.firestoreService.getSubscriptions(widget.customerId);
+    final subs =
+        await widget.firestoreService.getSubscriptions(widget.customerId);
     if (!mounted) return;
     if (subs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -65,7 +69,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
       context: context,
       builder: (_) => _RequestFormDialog(
         customerId: widget.customerId,
-        milkTypes: [for (final s in subs) s.milkType],
+        milkTypes: {for (final s in subs) s.milkType}.toList(),
       ),
     );
     if (request == null || !mounted) return;
@@ -95,12 +99,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
         stream: _requests,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Could not load your requests. Check your '
-                    'connection and try again.'),
-              ),
+            return const EmptyState(
+              icon: Icons.error_outline,
+              message: 'Could not load your requests. Check your '
+                  'connection and try again.',
             );
           }
           if (!snapshot.hasData) {
@@ -109,15 +111,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
           final requests = [...snapshot.data!]
             ..sort((a, b) => b.date.compareTo(a.date));
           if (requests.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No requests yet. Tap "New request" to skip a day or '
+            return const EmptyState(
+              icon: Icons.edit_calendar_outlined,
+              message: 'No requests yet. Tap "New request" to skip a day or '
                   'change your quantity.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
             );
           }
           return ListView.separated(
@@ -144,7 +141,8 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 ),
                 isThreeLine: true,
                 trailing: Text(_statusLabel(e.status),
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+                    style:
+                        TextStyle(color: color, fontWeight: FontWeight.w600)),
               );
             },
           );
@@ -166,6 +164,15 @@ class _RequestFormDialog extends StatefulWidget {
   State<_RequestFormDialog> createState() => _RequestFormDialogState();
 }
 
+enum _SlotChoice {
+  morning(DeliverySlot.morning),
+  evening(DeliverySlot.evening),
+  both(null);
+
+  const _SlotChoice(this.slot);
+  final DeliverySlot? slot;
+}
+
 class _RequestFormDialogState extends State<_RequestFormDialog> {
   static const List<double> _presets = [0.5, 1.0, 1.5, 2.0];
   static const double _custom = -1; // dropdown sentinel
@@ -175,7 +182,12 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
 
   DateTime? _date;
   _RequestKind _kind = _RequestKind.skip;
-  late MilkType _milkType = widget.milkTypes.first;
+
+  /// Null means all milk types (skip only). A quantity change needs one.
+  MilkType? _milkType;
+
+  /// Morning, evening or both slots. Both is stored as a null slot.
+  _SlotChoice _slotChoice = _SlotChoice.morning;
   ExceptionScope _scope = ExceptionScope.single;
   double _quantityChoice = 1.0;
 
@@ -204,11 +216,18 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    if (_kind == _RequestKind.changeQuantity && _milkType == null) {
+      setState(() {}); // shows the "choose a milk type" validator
+      return;
+    }
+    final slot = _slotChoice.slot;
     final request = _kind == _RequestKind.skip
         ? DeliveryExceptionModel(
             customerId: widget.customerId,
             date: _date!,
             type: ExceptionType.skip,
+            milkType: _milkType,
+            slot: slot,
             status: ExceptionStatus.pending,
           )
         : DeliveryExceptionModel(
@@ -216,6 +235,7 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
             date: _date!,
             type: ExceptionType.quantityChange,
             milkType: _milkType,
+            slot: slot,
             requestedQty: _quantityChoice == _custom
                 ? double.parse(_customController.text.trim())
                 : _quantityChoice,
@@ -268,19 +288,43 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
               ),
               if (_kind == _RequestKind.changeQuantity) ...[
                 const SizedBox(height: 16),
-                if (widget.milkTypes.length > 1)
-                  DropdownButtonFormField<MilkType>(
-                    initialValue: _milkType,
-                    decoration: const InputDecoration(
-                      labelText: 'Milk type',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final t in widget.milkTypes)
-                        DropdownMenuItem(value: t, child: Text(_milkLabel(t))),
-                    ],
-                    onChanged: (v) => setState(() => _milkType = v ?? _milkType),
+                DropdownButtonFormField<MilkType?>(
+                  initialValue: _milkType,
+                  decoration: const InputDecoration(
+                    labelText: 'Milk',
+                    border: OutlineInputBorder(),
                   ),
+                  items: [
+                    if (_kind == _RequestKind.skip)
+                      const DropdownMenuItem<MilkType?>(
+                          value: null, child: Text('All milk')),
+                    for (final t in widget.milkTypes)
+                      DropdownMenuItem<MilkType?>(
+                          value: t, child: Text(_milkLabel(t))),
+                  ],
+                  validator: (v) =>
+                      (_kind == _RequestKind.changeQuantity && v == null)
+                          ? 'Choose a milk type'
+                          : null,
+                  onChanged: (v) => setState(() => _milkType = v),
+                ),
+                const SizedBox(height: 16),
+                SegmentedButton<_SlotChoice>(
+                  segments: const [
+                    ButtonSegment(
+                        value: _SlotChoice.morning,
+                        label: Text('Morning'),
+                        icon: Icon(Icons.wb_sunny_outlined)),
+                    ButtonSegment(
+                        value: _SlotChoice.evening,
+                        label: Text('Evening'),
+                        icon: Icon(Icons.nights_stay_outlined)),
+                    ButtonSegment(value: _SlotChoice.both, label: Text('Both')),
+                  ],
+                  selected: {_slotChoice},
+                  onSelectionChanged: (c) =>
+                      setState(() => _slotChoice = c.first),
+                ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<double>(
                   initialValue: _quantityChoice,
@@ -291,7 +335,8 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                   items: [
                     for (final q in _presets)
                       DropdownMenuItem(value: q, child: Text(_qtyLabel(q))),
-                    const DropdownMenuItem(value: _custom, child: Text('Custom…')),
+                    const DropdownMenuItem(
+                        value: _custom, child: Text('Custom…')),
                   ],
                   onChanged: (v) => setState(() => _quantityChoice = v ?? 1.0),
                 ),

@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
-/// Asks Admin for the customer's current password and a new one, then resets
+/// Asks Admin for the user's current password and a new one, then resets
 /// it with [AuthService.changeUserPassword] (which signs in as the customer on
 /// a temporary Firebase instance, so Admin's own session is untouched).
 ///
@@ -11,24 +11,27 @@ import 'package:ssd_shared/ssd_shared.dart';
 Future<String?> showResetPasswordDialog(
   BuildContext context, {
   required AuthService authService,
-  required CustomerModel customer,
+  required String name,
+  required String mobile,
 }) {
   return showDialog<String>(
     context: context,
     barrierDismissible: false,
-    builder: (_) =>
-        _ResetPasswordDialog(authService: authService, customer: customer),
+    builder: (_) => _ResetPasswordDialog(
+        authService: authService, name: name, mobile: mobile),
   );
 }
 
 class _ResetPasswordDialog extends StatefulWidget {
   const _ResetPasswordDialog({
     required this.authService,
-    required this.customer,
+    required this.name,
+    required this.mobile,
   });
 
   final AuthService authService;
-  final CustomerModel customer;
+  final String name;
+  final String mobile;
 
   @override
   State<_ResetPasswordDialog> createState() => _ResetPasswordDialogState();
@@ -60,7 +63,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
     final newPassword = _newController.text;
     try {
       await widget.authService.changeUserPassword(
-        mobile: widget.customer.mobile,
+        mobile: widget.mobile,
         oldPassword: _currentController.text,
         newPassword: newPassword,
       );
@@ -109,7 +112,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${widget.customer.name} (${widget.customer.mobile})'),
+              Text('${widget.name} (${widget.mobile})'),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _currentController,

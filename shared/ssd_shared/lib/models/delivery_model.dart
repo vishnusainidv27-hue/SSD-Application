@@ -1,3 +1,4 @@
+import 'delivery_slot.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'price_model.dart';
@@ -16,6 +17,13 @@ class DeliveryModel {
   final String customerId;
   final DateTime date;
   final MilkType milkType;
+
+  /// The price grade [rateApplied] was looked up at (Admin-only concept —
+  /// never shown to the customer). Stamped here purely for audit/traceability
+  /// so Admin can confirm which grade's rate a given day was billed at; not
+  /// part of this document's id (a customer has exactly one grade per milk
+  /// type at any time, so it can't collide).
+  final String grade;
   final double quantityLitres;
   final double rateApplied;
   final DeliveryStatus status;
@@ -30,24 +38,46 @@ class DeliveryModel {
     required this.customerId,
     required DateTime date,
     required this.milkType,
+    this.grade = PriceModel.defaultGrade,
     required this.quantityLitres,
     required this.rateApplied,
     required this.status,
     this.remark,
     this.deliveryBoyId,
     this.markedAt,
+    this.timeSlot = DeliverySlot.morning,
+    this.removed = false,
   })  : date = PriceModel.dateOnly(date),
-        id = idFor(customerId, date, milkType);
+        id = idFor(customerId, date, milkType, timeSlot);
+
+  /// Morning or evening. A customer with a morning and an evening milk line has
+  /// one row per line per slot each day.
+  /// Callers that re-mark an existing row must pass its [timeSlot], or the
+  /// mark lands on the wrong (morning) row.
+  final DeliverySlot timeSlot;
+
+  /// True when this not-yet-delivered row no longer belongs on anyone's list:
+  /// the customer was deactivated, lost their delivery boy, or no longer takes
+  /// this milk line. Set by [DeliveryPlanningService.syncDeliveries] instead of
+  /// deleting the row, so nothing is ever lost; a removed row is kept as
+  /// `skipped` with quantity 0 and comes back if the customer is reactivated.
+  /// [FirestoreService]'s delivery reads hide removed rows.
+  final bool removed;
 
   double get amount => quantityLitres * rateApplied;
 
   /// Deterministic id so a delivery boy re-marking the same customer + date +
   /// milk type overwrites rather than duplicates it.
-  static String idFor(String customerId, DateTime date, MilkType milkType) {
+  ///
+  /// Morning keeps the original id (no suffix), so rows written before time
+  /// slots existed still match; evening gets a `_evening` suffix.
+  static String idFor(String customerId, DateTime date, MilkType milkType,
+      [DeliverySlot slot = DeliverySlot.morning]) {
     final day = PriceModel.dateOnly(date);
     final d = '${day.year}${day.month.toString().padLeft(2, '0')}'
         '${day.day.toString().padLeft(2, '0')}';
-    return '${customerId}_${d}_${milkType.name}';
+    final base = '${customerId}_${d}_${milkType.name}';
+    return slot == DeliverySlot.morning ? base : '${base}_evening';
   }
 
   factory DeliveryModel.fromFirestore(
@@ -61,6 +91,7 @@ class DeliveryModel {
         (t) => t.name == data['milkType'],
         orElse: () => MilkType.cow,
       ),
+      grade: data['grade'] as String? ?? PriceModel.defaultGrade,
       quantityLitres: (data['quantityLitres'] as num?)?.toDouble() ?? 0,
       rateApplied: (data['rateApplied'] as num?)?.toDouble() ?? 0,
       status: DeliveryStatus.values.firstWhere(
@@ -70,6 +101,8 @@ class DeliveryModel {
       remark: data['remark'] as String?,
       deliveryBoyId: data['deliveryBoyId'] as String?,
       markedAt: (data['markedAt'] as Timestamp?)?.toDate(),
+      timeSlot: DeliverySlot.fromName(data['timeSlot'] as String?),
+      removed: data['removed'] == true,
     );
   }
 
@@ -81,11 +114,14 @@ class DeliveryModel {
         'customerId': customerId,
         'date': PriceModel.dayToTimestamp(date),
         'milkType': milkType.name,
+        'grade': grade,
         'quantityLitres': quantityLitres,
         'rateApplied': rateApplied,
         'status': status.name,
         'remark': remark,
         'deliveryBoyId': deliveryBoyId,
+        'timeSlot': timeSlot.name,
+        'removed': removed,
         if (markStatus) 'markedAt': FieldValue.serverTimestamp(),
       };
 }
