@@ -1,6 +1,6 @@
 name: customer_app
 description: SSD Farm - Customer app (Android & iOS).
-version: 1.0.0+2
+version: 1.0.0+3
 publish_to: 'none'
 
 environment:
