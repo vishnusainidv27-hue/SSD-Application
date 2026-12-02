@@ -83,6 +83,19 @@ class AdsBootstrap {
     if (_initialised) return;
     _initialised = true;
     await MobileAds.instance.initialize();
+    // Devices of the farm owner/staff get Google's test ads, so tapping an ad
+    // on our own phones can never count as invalid traffic on the AdMob
+    // account, and the banner can be checked before AdMob serves real ads.
+    await MobileAds.instance.updateRequestConfiguration(
+      RequestConfiguration(testDeviceIds: ownTestDeviceIds),
+    );
     ready.value = true;
   }
+
+  /// AdMob test-device ids (hashed, printed in logcat as "Use
+  /// RequestConfiguration.Builder().setTestDeviceIds(...)"). Add a staff
+  /// phone here to stop real ads being served (and clicked) on it.
+  static const List<String> ownTestDeviceIds = [
+    '670D04EA0DD2BBE81778245C4390DD9B', // Owner's Redmi Note 9 Pro Max
+  ];
 }
