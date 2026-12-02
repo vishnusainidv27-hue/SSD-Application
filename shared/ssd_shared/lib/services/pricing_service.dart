@@ -296,6 +296,31 @@ class PricingService {
     return bills.length;
   }
 
+  /// Re-generates one customer's **existing** bills affected by a change to
+  /// their delivery on [changedDay]: the bill whose period contains that day,
+  /// plus every later bill, because each bill's `previousDue` carries the
+  /// earlier one's total forward. Oldest first, so the chain stays right.
+  /// Never creates a new bill and never erases a recorded payment (see
+  /// [generateBill]). Called after Admin changes a day (quantity, status,
+  /// skip) so the bill always matches the delivery list. Returns how many
+  /// bills were re-generated.
+  Future<int> refreshBills(String customerId, DateTime changedDay) async {
+    final day = PriceModel.dateOnly(changedDay);
+    final snap = await _db
+        .collection(_bills)
+        .where('customerId', isEqualTo: customerId)
+        .get();
+    final affected = [
+      for (final doc in snap.docs) BillModel.fromFirestore(doc),
+    ].where((b) => !PriceModel.dateOnly(b.periodTo).isBefore(day)).toList()
+      ..sort((a, b) => a.periodFrom.compareTo(b.periodFrom));
+    for (final b in affected) {
+      await generateBill(
+          customerId: customerId, periodFrom: b.periodFrom, periodTo: b.periodTo);
+    }
+    return affected.length;
+  }
+
   /// The deterministic id [generateBill] uses for a customer + period, exposed
   /// so callers can check whether a bill already exists before generating
   /// (e.g. to decide whether to notify the customer only on first generation).

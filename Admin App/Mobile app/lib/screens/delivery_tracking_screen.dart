@@ -204,6 +204,9 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
         deliveryBoyId: d.deliveryBoyId,
         timeSlot: d.timeSlot,
       ));
+      // Keep any bill already made for this day's period in step.
+      await widget.planningService.pricingService
+          .refreshBills(d.customerId, d.date);
       _showMessage(status == DeliveryStatus.delivered
           ? 'Marked delivered.'
           : 'Marked not delivered.');

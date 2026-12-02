@@ -152,7 +152,10 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       deliveryBoyId: row.deliveryBoyId,
       timeSlot: row.timeSlot,
     );
-    return widget.firestoreService.saveDelivery(updated);
+    return widget.firestoreService.saveDelivery(updated).then((_) =>
+        // The day's new value must show in the bill too: re-generate any
+        // bill already made for this day's period (and the ones after it).
+        widget.pricingService.refreshBills(row.customerId, row.date));
   }
 
   Future<void> _markNotDelivered(DeliveryModel row) async {
