@@ -13,6 +13,7 @@ export 'models/price_model.dart';
 export 'models/payment_model.dart';
 export 'models/bill_model.dart';
 export 'models/notification_model.dart';
+export 'models/shift_request_model.dart';
 export 'models/user_account_model.dart';
 export 'screens/login_screen.dart';
 export 'widgets/customer_avatar.dart';

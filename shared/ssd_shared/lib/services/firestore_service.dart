@@ -9,6 +9,7 @@ import '../models/delivery_slot.dart';
 import '../models/notification_model.dart';
 import '../models/payment_model.dart';
 import '../models/price_model.dart';
+import '../models/shift_request_model.dart';
 import '../models/subscription_model.dart';
 import '../models/user_account_model.dart';
 
@@ -30,6 +31,7 @@ class FirestoreService {
   static const String _notifications = 'notifications';
   static const String _deliveryBoyRole = 'deliveryBoy';
   static const String _payments = 'payments';
+  static const String _shiftRequests = 'shiftRequests';
 
   final FirebaseFirestore? _firestoreOverride;
 
@@ -52,6 +54,15 @@ class FirestoreService {
     final doc = await _db.collection(_customers).doc(id).get();
     return doc.exists ? CustomerModel.fromFirestore(doc) : null;
   }
+
+  /// Live view of one customer, e.g. so the Customer App shows a new shift
+  /// as soon as Admin approves it.
+  Stream<CustomerModel?> watchCustomer(String id) => _db
+      .collection(_customers)
+      .doc(id)
+      .snapshots()
+      .map((doc) => doc.exists ? CustomerModel.fromFirestore(doc) : null);
+
 
   /// One-shot read of every customer — used by [DeliveryPlanningService],
   /// which needs the whole list rather than a live view.
@@ -311,6 +322,137 @@ class FirestoreService {
           : 'Admin rejected $what.${note == null || note.isEmpty ? '' : ' Note: $note'}',
     );
     return batch.commit();
+  }
+
+  // ---------------------------------------------------------- shift requests
+
+  /// A customer asks to change their delivery shift. Starts `pending`; their
+  /// shift stays as it is until Admin approves ([respondToShiftRequest]).
+  /// Refused (returns false) if they already have a pending shift request,
+  /// or ask for the shift they already have.
+  Future<bool> submitShiftRequest({
+    required String customerId,
+    required DeliverySlot fromShift,
+    required DeliverySlot toShift,
+  }) async {
+    if (fromShift == toShift) return false;
+    final pending = await _db
+        .collection(_shiftRequests)
+        .where('customerId', isEqualTo: customerId)
+        .get();
+    if (pending.docs.any((d) => d.data()['status'] == 'pending')) return false;
+    await _db.collection(_shiftRequests).add({
+      ...ShiftRequestModel(
+        customerId: customerId,
+        fromShift: fromShift,
+        toShift: toShift,
+      ).toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
+
+  /// One customer's shift requests, newest first (Customer App).
+  Stream<List<ShiftRequestModel>> watchShiftRequests(String customerId) {
+    return _db
+        .collection(_shiftRequests)
+        .where('customerId', isEqualTo: customerId)
+        .snapshots()
+        .map((snap) {
+      final list = [
+        for (final doc in snap.docs) ShiftRequestModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) => (b.createdAt ?? DateTime(9999))
+          .compareTo(a.createdAt ?? DateTime(9999)));
+      return list;
+    });
+  }
+
+  /// Every customer's pending shift requests, oldest first (Admin's Approval
+  /// Queue).
+  Stream<List<ShiftRequestModel>> watchPendingShiftRequests() {
+    return _db
+        .collection(_shiftRequests)
+        .where('status', isEqualTo: ShiftRequestStatus.pending.name)
+        .snapshots()
+        .map((snap) {
+      final list = [
+        for (final doc in snap.docs) ShiftRequestModel.fromFirestore(doc),
+      ];
+      list.sort((a, b) =>
+          (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
+      return list;
+    });
+  }
+
+  /// Admin approves or rejects a shift request, and the customer gets a
+  /// notification either way. Approving sets the customer's shift and moves
+  /// their milk lines into it, the same rule as Admin's Edit customer: each
+  /// line in the other slot moves (quantity, grade, start date kept) unless
+  /// that milk is already taken in the new shift. All in one batch, so it's
+  /// all or nothing. Rejecting changes nothing on the customer. Afterwards
+  /// call [DeliveryPlanningService.refreshCustomer] so today's and later
+  /// planned deliveries follow.
+  Future<void> respondToShiftRequest({
+    required ShiftRequestModel request,
+    required bool approve,
+    required String adminUid,
+    String? note,
+  }) async {
+    final batch = _db.batch();
+    batch.update(_db.collection(_shiftRequests).doc(request.id), {
+      'status':
+          (approve ? ShiftRequestStatus.approved : ShiftRequestStatus.rejected)
+              .name,
+      'decidedBy': adminUid,
+      'note': note,
+    });
+    if (approve) {
+      await _addShiftMove(batch, request.customerId, request.toShift);
+    }
+    final to = request.toShift.label;
+    _addNotification(
+      batch: batch,
+      targetUserRef: request.customerId,
+      type: approve ? 'requestApproved' : 'requestRejected',
+      message: approve
+          ? 'Admin approved your request: your milk now comes in the $to '
+              'shift.'
+          : 'Admin rejected your request to change to the $to shift.'
+              '${note == null || note.isEmpty ? '' : ' Note: $note'}',
+    );
+    await batch.commit();
+  }
+
+  /// Adds to [batch]: the customer's `shift` set to [to], and every
+  /// subscription in the other slot moved into [to] (new id for the new slot,
+  /// old one deleted), unless that milk already has a line in [to].
+  Future<void> _addShiftMove(
+      WriteBatch batch, String customerId, DeliverySlot to) async {
+    final subs = await getSubscriptions(customerId);
+    final inTarget = {
+      for (final s in subs)
+        if (s.slot == to) s.milkType
+    };
+    for (final s in subs) {
+      if (s.slot == to || inTarget.contains(s.milkType)) continue;
+      final moved = SubscriptionModel(
+        id: SubscriptionModel.idFor(customerId, s.milkType, to),
+        customerId: customerId,
+        milkType: s.milkType,
+        grade: s.grade,
+        quantityLitres: s.quantityLitres,
+        frequency: s.frequency,
+        startDate: s.startDate,
+        active: s.active,
+        timeSlot: to.name,
+      );
+      batch.set(_db.collection(_subscriptions).doc(moved.id), moved.toMap());
+      batch.delete(_db.collection(_subscriptions).doc(s.id));
+    }
+    batch.update(_db.collection(_customers).doc(customerId), {
+      'shift': to.name,
+    });
   }
 
   static String _ymd(DateTime d) => '${d.year}-'

@@ -992,10 +992,36 @@ Morning. The user chose the meaning: **shift = the customer's default slot**
   `request.resource.data.get('shift','morning') == resource.data.get('shift','morning')`
   for a customer's own update. **Edited in `firebase/firestore.rules` but not
   deployed yet** (needs the user's OK). Nothing breaks before the deploy.
-- Tests: `shared/ssd_shared/test/customer_shift_test.dart` (6: legacy reads
+- **Customer shift requests (added the same day at the user's request: "user
+  also can change shift as per need, but it needs admin approval")**: new
+  `shiftRequests` collection (`ShiftRequestModel`: customerId, fromShift,
+  toShift, pending/approved/rejected, decidedBy, note). Deliberately **not**
+  in `deliveryExceptions`: those are date-based and read by the planner,
+  and an unknown type there parses as a *skip*.
+  - Customer App, Profile → "Delivery shift" card: a "Request Evening /
+    Morning shift" button and a confirm dialog saying the shift stays until
+    approved. A pending request shows "waiting for SSD Farm to approve", and
+    a rejected one shows Admin's note. One pending request at a time
+    (`submitShiftRequest` returns false otherwise). The card watches the
+    customer live (`watchCustomer`), so an approval shows straight away.
+  - Admin Approval Queue: shift requests are listed first ("Shift change:
+    Morning → Evening"), with Approve and Reject (+ optional note).
+    `respondToShiftRequest` applies the same move rule as Edit customer in
+    one batch (sets `shift`, moves other-slot lines to the new slot's ids,
+    leaves a milk already in both slots alone), updates the request and
+    notifies the customer. Then `refreshCustomer` moves today's and later
+    rows. Rejecting changes nothing on the customer.
+  - Rules: `shiftRequests` can be read by its own customer or Admin; a
+    customer may create only their own, `pending`, with toShift
+    morning|evening; only Admin can update or delete. Not deployed yet.
+- Tests: `shared/ssd_shared/test/customer_shift_test.dart` (12: legacy reads
   Morning, round trip, copyWith, own-profile edit can't change or add shift,
-  a morning→evening switch moves today's row) and 3 Admin filter tests.
-  108 shared, 13 Admin and 6 Customer tests pass; analyze is clean in all 5 packages.
+  a morning→evening switch moves today's row, request pending/no change,
+  duplicate refused, same-shift refused, approve moves line + keeps
+  qty/grade + notifies, reject changes nothing + notifies + can re-ask, no
+  merging of a milk in both slots) and 3 Admin filter tests. All tests pass
+  (114 shared, 6 Customer, 9 Delivery, 13 Admin, 1 Web); analyze is clean
+  in all 6 packages.
 
 ## What's DONE — post-launch: delivery list stays in sync with customer changes
 
