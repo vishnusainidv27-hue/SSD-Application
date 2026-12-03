@@ -1040,6 +1040,23 @@ every day's milk. They also said **do not delete anything**.
   "Deleted customer" instead of the id.
 - Open: needs on-device confirmation from the user.
 
+## What's DONE — a quantity edit reaches unmarked past days (3 Dec 2026)
+
+- **Problem:** H-968G was edited from 7 L to 6 L with start date 1 Dec. Delivery
+  tracking still showed 7 L (Pending) on 1 Dec, because the sync after a save
+  only touched rows from today onward.
+- **Fix:** `refreshCustomer` now syncs from the earliest subscription start
+  date (`syncDeliveries(includePast: true)`). A subscription has a single
+  quantity for its whole span, so an unmarked, non-Admin-edited past row should
+  match it.
+  - Delivered / not-delivered and Admin-edited rows are still never touched.
+  - Deactivating or removing the delivery boy still only hides rows from today.
+  - Bills are unaffected (only delivered rows are billed).
+- Existing rows update the next time the customer is saved (Edit → Save) or a
+  request is approved. A tracking Refresh doesn't backfill past days.
+- Test: `delivery_sync_test.dart` covers past unmarked rows changing while
+  delivered rows stay. 119 shared tests pass.
+
 ## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
 
 The user asked that a quantity change "reflect in all places including
