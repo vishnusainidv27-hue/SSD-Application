@@ -207,6 +207,17 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
       // Keep any bill already made for this day's period in step.
       await widget.planningService.pricingService
           .refreshBills(d.customerId, d.date);
+      // Admin changed this day, so tell the customer (in-app notification).
+      widget.firestoreService
+          .notify(
+            targetUserRef: d.customerId,
+            type: 'deliveryChanged',
+            message: 'SSD Farm updated your delivery for '
+                '${DateFormat('EEE, dd MMM').format(d.date)}: '
+                '${d.timeSlot.label} ${_milkLabel(d.milkType)} marked '
+                '${status == DeliveryStatus.delivered ? 'delivered (${d.quantityLitres} L)' : 'not delivered (${remark ?? ''})'}.',
+          )
+          .catchError((_) {});
       _showMessage(status == DeliveryStatus.delivered
           ? 'Marked delivered.'
           : 'Marked not delivered.');

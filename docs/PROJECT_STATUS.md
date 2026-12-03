@@ -1057,6 +1057,34 @@ every day's milk. They also said **do not delete anything**.
 - Test: `delivery_sync_test.dart` covers past unmarked rows changing while
   delivered rows stay. 119 shared tests pass.
 
+## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
+
+- **Request:** Admin must be able to change any day's milk, delivery and
+  quantity, and each change must notify the customer with what was changed.
+- **Already there:** the day editor (`customer_day_screen.dart`) for status,
+  quantity and skip on any day.
+- **Added to the day editor:**
+  - **Change milk to Cow/Buffalo…** on any day. On a past day or today, a new
+    entry is made at the new milk's rate and the old one is flagged
+    `removed`. On an upcoming day, a single-day skip exception is added for
+    the old line and an Admin entry for the new milk.
+  - **Add a delivery for this day:** pick milk, slot and quantity. Past days
+    are saved as delivered; today and later as pending.
+  - **Remove this entry:** flags it `removed`; nothing is deleted.
+  - **Undo change for this day** on upcoming days, for single-day changes
+    only. A customer's "onward" requests are not touched.
+  - Upcoming days list Admin-added lines under the planned ones.
+- **Notifications:** every change sends an in-app notification (type
+  `deliveryChanged`) to the customer. The delivery boy gets one too when the
+  day is today or later.
+  - Quick Mark delivered / not delivered in Delivery tracking also notifies
+    the customer.
+  - These are bell notifications only, not phone push: the Spark plan has no
+    FCM sender.
+- Bills refresh after each change (`refreshBills`).
+- Admin-made rows are `adminEdited`, so the sync never overwrites them.
+- Open: on-device confirmation from the user.
+
 ## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
 
 The user asked that a quantity change "reflect in all places including
