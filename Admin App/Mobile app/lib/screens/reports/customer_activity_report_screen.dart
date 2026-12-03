@@ -74,7 +74,7 @@ class _CustomerActivityReportScreenState
           for (final e in data.pendingRequests)
             [
               'Pending request',
-              data.customerById[e.customerId]?.name ?? e.customerId,
+              data.customerById[e.customerId]?.name ?? 'Deleted customer',
               data.customerById[e.customerId]?.societyName ?? '',
               _dateFormat.format(e.date),
             ],
@@ -150,7 +150,7 @@ class _CustomerActivityReportScreenState
                     _section('Pending change requests', [
                       for (final e in data.pendingRequests)
                         ListTile(
-                          title: Text(data.customerById[e.customerId]?.name ?? e.customerId),
+                          title: Text(data.customerById[e.customerId]?.name ?? 'Deleted customer'),
                           subtitle: Text(e.type == ExceptionType.skip
                               ? 'Skip · ${_dateFormat.format(e.date)}'
                               : 'Quantity change · ${_dateFormat.format(e.date)}'),

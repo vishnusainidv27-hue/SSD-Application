@@ -72,7 +72,7 @@ class _CollectionReportScreenState extends State<CollectionReportScreen> {
           for (final r in rows)
             [
               _dateFormat.format(r.payment.date),
-              r.customer?.name ?? r.payment.customerId,
+              r.customer?.name ?? 'Deleted customer',
               r.customer?.societyName ?? '',
               r.payment.amount.toStringAsFixed(2),
               _modeLabel(r.payment.mode),
@@ -164,7 +164,7 @@ class _CollectionReportScreenState extends State<CollectionReportScreen> {
                         itemBuilder: (_, i) {
                           final r = shown[i];
                           return ListTile(
-                            title: Text(r.customer?.name ?? r.payment.customerId),
+                            title: Text(r.customer?.name ?? 'Deleted customer'),
                             subtitle: Text('${_dateFormat.format(r.payment.date)} · '
                                 '${r.customer?.societyName ?? ''} · '
                                 '${_modeLabel(r.payment.mode)}'),

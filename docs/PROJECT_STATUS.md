@@ -1019,6 +1019,27 @@ every day's milk. They also said **do not delete anything**.
   3. Personal developer account: 12+ testers opted in for 14 days before
      Production access (the tester list has 2).
 
+## What's DONE — Delivery tracking no longer shows raw ids (3 Dec 2026)
+
+- **Problem:** Admin's Delivery tracking listed some entries under a random
+  code instead of a name, on various dates. The code is the customer's
+  Firestore id. "Delete user" (`deleteUserProfile`) removes `customers/{id}`
+  but deliberately keeps delivery/bill/payment history, and the list fell
+  back to `d.customerId` when no profile was found. Past or already-marked rows
+  are history, so the sync never flags them `removed`. The test accounts that
+  were deleted and recreated during release prep left such rows behind.
+  Separately, the name lookup was re-run on every stream update, so names
+  could briefly flash as ids.
+- **Fix (`delivery_tracking_screen.dart`):**
+  - Rows whose customer no longer exists are left out of the list and the
+    totals, with a small "N entries of deleted customers hidden" note.
+  - The list waits for names (spinner) instead of showing ids.
+  - The lookup future is cached while the set of customer ids is unchanged.
+  - The data itself is untouched (history kept).
+- **Reports** (Delivery, Collection, Customer activity) show
+  "Deleted customer" instead of the id.
+- Open: needs on-device confirmation from the user.
+
 ## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
 
 The user asked that a quantity change "reflect in all places including

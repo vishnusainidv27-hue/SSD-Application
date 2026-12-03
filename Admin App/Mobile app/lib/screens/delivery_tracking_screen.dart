@@ -373,11 +373,23 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final all = snapshot.data!;
+          final rows = snapshot.data!;
           return FutureBuilder<Map<String, CustomerModel>>(
-            future: _customerLookup(all),
+            future: _customerLookup(rows),
             builder: (context, custSnap) {
-              final customers = custSnap.data ?? const {};
+              if (!custSnap.hasData) {
+                // Wait for names rather than flashing customer ids.
+                return const Center(child: CircularProgressIndicator());
+              }
+              final customers = custSnap.data!;
+              // A deleted customer's rows (their history is kept as a
+              // financial record) have no profile to show a name for, so
+              // they are left out of the list and the totals.
+              final all = [
+                for (final d in rows)
+                  if (customers.containsKey(d.customerId)) d,
+              ];
+              final hiddenDeleted = rows.length - all.length;
               final societies = {
                 for (final c in customers.values)
                   if (c.societyName.trim().isNotEmpty) c.societyName.trim(),
@@ -415,6 +427,16 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                       const SizedBox(height: 8),
                       _filters(societies, boys),
                       const SizedBox(height: 4),
+                      if (hiddenDeleted > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            '$hiddenDeleted '
+                            '${hiddenDeleted == 1 ? 'entry' : 'entries'} of '
+                            'deleted customers hidden.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
                       if (_error != null)
                         Padding(
                           padding: const EdgeInsets.all(8),
@@ -436,7 +458,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                     const Divider(height: 1),
                                 itemBuilder: (_, i) {
                                   final d = shown[i];
-                                  final customer = customers[d.customerId];
+                                  final customer = customers[d.customerId]!;
                                   final color = _statusColor(context, d.status);
                                   return ListTile(
                                     leading: CircleAvatar(
@@ -445,11 +467,11 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
                                       child: Icon(Icons.local_drink_outlined,
                                           color: color),
                                     ),
-                                    title: Text(customer?.name ?? d.customerId),
-                                    onTap: () => _openMarkSheet(d,
-                                        customer?.name ?? d.customerId, customer),
+                                    title: Text(customer.name),
+                                    onTap: () => _openMarkSheet(
+                                        d, customer.name, customer),
                                     subtitle: Text(
-                                      '${customer?.societyName ?? ''} · '
+                                      '${customer.societyName} · '
                                       '${_milkLabel(d.milkType)} · ${d.timeSlot.label} · '
                                       '${d.quantityLitres} L'
                                       '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}',
@@ -475,15 +497,29 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     );
   }
 
+  /// Customer profiles for the listed rows. The same future is reused while
+  /// the set of customer ids is unchanged, so marking a row doesn't reload
+  /// every name (which briefly showed raw ids in place of names).
+  Future<Map<String, CustomerModel>>? _lookup;
+  Set<String> _lookupIds = const {};
+
   Future<Map<String, CustomerModel>> _customerLookup(
-      List<DeliveryModel> deliveries) async {
+      List<DeliveryModel> deliveries) {
     final ids = {for (final d in deliveries) d.customerId};
-    final entries = await Future.wait([
-      for (final id in ids) widget.firestoreService.getCustomer(id),
-    ]);
-    return {
-      for (final c in entries)
-        if (c != null) c.id: c,
-    };
+    if (_lookup != null &&
+        ids.length == _lookupIds.length &&
+        ids.containsAll(_lookupIds)) {
+      return _lookup!;
+    }
+    _lookupIds = ids;
+    return _lookup = () async {
+      final entries = await Future.wait([
+        for (final id in ids) widget.firestoreService.getCustomer(id),
+      ]);
+      return {
+        for (final c in entries)
+          if (c != null) c.id: c,
+      };
+    }();
   }
 }
