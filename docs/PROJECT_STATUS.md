@@ -1079,7 +1079,12 @@ every day's milk. They also said **do not delete anything**.
   - **Wrong password:** explains, and points to Firebase Console →
     Authentication to delete `<mobile>@ssdfarm.app` (user-only step).
 - Test: `restore_customer_login_test.dart` (3 tests). 122 shared tests pass.
-- Open: the user to retry 9983792917 on the device.
+- ✅ Confirmed by the user on 4 Dec 2026: 9983792917 created and able to log
+  in. Merged to `develop` and `main` and pushed, together with the 3 Dec work
+  (tracking ids, past-day sync, any-day Admin edits with notifications).
+  Those features still need explicit on-device confirmation.
+- The Play Store build in review (1.0.0+3) has none of these; they ship in the
+  next update (1.0.0+4) after Google approves the current release.
 
 ## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
 
