@@ -1057,6 +1057,30 @@ every day's milk. They also said **do not delete anything**.
 - Test: `delivery_sync_test.dart` covers past unmarked rows changing while
   delivered rows stay. 119 shared tests pass.
 
+## What's DONE — "already exists" number that can't log in (4 Dec 2026)
+
+- **Problem:** adding a customer with +91 99837 92917 said "A login for this
+  mobile number already exists", yet that number could not log in. The
+  number had a Firebase Auth login but no customer profile. Possible causes:
+  - an earlier create stopped after the login was made (the retry uid lived
+    only in screen state, so leaving the screen lost it);
+  - or a delete removed the profile, but its Auth step failed.
+  The client SDK cannot delete or reset another user's login without its
+  password.
+- **Fix:** on `email-already-in-use`, Add customer now checks the entered
+  password against the existing login (`AuthService.uidForExistingLogin`, on a
+  temporary app).
+  - **Password matches, and no customer has that uid:** `users/{uid}` is
+    rewritten as an active customer (`FirestoreService.restoreCustomerLogin`)
+    and the save continues normally, so the customer can log in.
+  - **The customer already exists:** names them, and points to the Inactive
+    filter.
+  - **Delivery boy or admin login:** says so.
+  - **Wrong password:** explains, and points to Firebase Console →
+    Authentication to delete `<mobile>@ssdfarm.app` (user-only step).
+- Test: `restore_customer_login_test.dart` (3 tests). 122 shared tests pass.
+- Open: the user to retry 9983792917 on the device.
+
 ## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
 
 - **Request:** Admin must be able to change any day's milk, delivery and

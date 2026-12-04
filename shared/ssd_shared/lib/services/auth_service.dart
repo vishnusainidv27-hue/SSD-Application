@@ -150,6 +150,26 @@ class AuthService {
     });
   }
 
+  /// For a mobile number whose login already exists (`email-already-in-use`):
+  /// checks [password] against it on a temporary FirebaseApp and returns the
+  /// login's uid, so Admin can finish setting up a login left behind by an
+  /// earlier, interrupted create (or a delete whose Auth step failed).
+  /// Throws [FirebaseAuthException] (e.g. `invalid-credential`) if the
+  /// password is not that login's password.
+  Future<String> uidForExistingLogin({
+    required String mobile,
+    required String password,
+  }) {
+    final email = mobileToAuthEmail(mobile);
+    return _withTempAuth((tempAuth) async {
+      final credential = await tempAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return credential.user!.uid;
+    });
+  }
+
   /// Changes a user's password by signing in as them on a temporary secondary
   /// [FirebaseApp], so the currently signed-in session is left untouched.
   Future<void> changeUserPassword({
