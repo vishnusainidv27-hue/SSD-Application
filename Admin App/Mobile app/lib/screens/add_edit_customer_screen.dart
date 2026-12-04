@@ -364,7 +364,24 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       if (_isEdit) {
         await widget.firestoreService.updateCustomer(customer, subscriptions);
       } else {
-        await widget.firestoreService.createCustomer(customer, subscriptions);
+        try {
+          await widget.firestoreService.createCustomer(customer, subscriptions);
+        } catch (_) {
+          // Don't leave a login without a customer profile behind: it could
+          // sign in to an empty profile, is missing from the Customers list,
+          // and blocks adding this number again. Remove it so a retry starts
+          // clean.
+          try {
+            await widget.authService.deleteUserAccount(
+              mobile: mobile,
+              password: passwordToShare!,
+              deleteProfile: widget.firestoreService.deleteUserProfile,
+            );
+            _createdUid = null;
+            _createdPassword = null;
+          } catch (_) {}
+          rethrow;
+        }
       }
 
       // Update the delivery list straight away: rows already made for today
@@ -416,7 +433,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     } on FirebaseException catch (e) {
       final retryHint = _createdUid != null
           ? ' The login was already created — tap Save again to finish.'
-          : '';
+          : (_isEdit ? '' : ' Nothing was saved — tap Save to try again.');
       _fail((e.code == 'permission-denied'
               ? 'Permission denied. Check Firestore rules.'
               : 'Could not save the customer (${e.code}).') +

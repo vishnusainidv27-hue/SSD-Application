@@ -1057,6 +1057,28 @@ every day's milk. They also said **do not delete anything**.
 - Test: `delivery_sync_test.dart` covers past unmarked rows changing while
   delivered rows stay. 119 shared tests pass.
 
+## What's DONE — customer logins without a profile: flagged, deletable, prevented (4 Dec 2026)
+
+- **Problem:** 9983792917 could log in, but the profile was empty and the
+  customer could not be found in the Customers list. This means
+  `users/{uid}` (role customer) exists but `customers/{uid}` does not. The
+  exact path that left it like this could not be confirmed, since there is no
+  data access from the dev machine.
+- **Fixes:**
+  - **Users & logins:** a customer login with no customer profile is listed
+    first, in red: "No customer profile — delete this login and add the
+    customer again". Delete uses the existing dialog, which needs that login's
+    password and removes the Auth login, `users`, `customers` and
+    subscriptions.
+  - **Add customer:** if writing the customer profile fails after the login
+    was created, the login is now deleted again (as Create login already
+    did), so no half-made account is left. The message then says "Nothing was
+    saved — tap Save to try again".
+- **User action pending:** delete 9983792917 in Users & logins (needs its
+  password), then add the customer again from scratch. Delivery, bill and
+  payment history under the old uid is kept by design and doesn't attach to
+  the new account.
+
 ## What's DONE — "All societies" / "All delivery boys" filters reset again (4 Dec 2026)
 
 - **Problem:** in Delivery tracking, after choosing a society, choosing
