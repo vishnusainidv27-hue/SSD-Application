@@ -1019,6 +1019,96 @@ every day's milk. They also said **do not delete anything**.
   3. Personal developer account: 12+ testers opted in for 14 days before
      Production access (the tester list has 2).
 
+## What's DONE — Delivery tracking no longer shows raw ids (3 Dec 2026)
+
+- **Problem:** Admin's Delivery tracking listed some entries under a random
+  code instead of a name, on various dates. The code is the customer's
+  Firestore id. "Delete user" (`deleteUserProfile`) removes `customers/{id}`
+  but deliberately keeps delivery/bill/payment history, and the list fell
+  back to `d.customerId` when no profile was found. Past or already-marked rows
+  are history, so the sync never flags them `removed`. The test accounts that
+  were deleted and recreated during release prep left such rows behind.
+  Separately, the name lookup was re-run on every stream update, so names
+  could briefly flash as ids.
+- **Fix (`delivery_tracking_screen.dart`):**
+  - Rows whose customer no longer exists are left out of the list and the
+    totals, with a small "N entries of deleted customers hidden" note.
+  - The list waits for names (spinner) instead of showing ids.
+  - The lookup future is cached while the set of customer ids is unchanged.
+  - The data itself is untouched (history kept).
+- **Reports** (Delivery, Collection, Customer activity) show
+  "Deleted customer" instead of the id.
+- Open: needs on-device confirmation from the user.
+
+## What's DONE — a quantity edit reaches unmarked past days (3 Dec 2026)
+
+- **Problem:** H-968G was edited from 7 L to 6 L with start date 1 Dec. Delivery
+  tracking still showed 7 L (Pending) on 1 Dec, because the sync after a save
+  only touched rows from today onward.
+- **Fix:** `refreshCustomer` now syncs from the earliest subscription start
+  date (`syncDeliveries(includePast: true)`). A subscription has a single
+  quantity for its whole span, so an unmarked, non-Admin-edited past row should
+  match it.
+  - Delivered / not-delivered and Admin-edited rows are still never touched.
+  - Deactivating or removing the delivery boy still only hides rows from today.
+  - Bills are unaffected (only delivered rows are billed).
+- Existing rows update the next time the customer is saved (Edit → Save) or a
+  request is approved. A tracking Refresh doesn't backfill past days.
+- Test: `delivery_sync_test.dart` covers past unmarked rows changing while
+  delivered rows stay. 119 shared tests pass.
+
+## What's DONE — "already exists" number that can't log in (4 Dec 2026)
+
+- **Problem:** adding a customer with +91 99837 92917 said "A login for this
+  mobile number already exists", yet that number could not log in. The
+  number had a Firebase Auth login but no customer profile. Possible causes:
+  - an earlier create stopped after the login was made (the retry uid lived
+    only in screen state, so leaving the screen lost it);
+  - or a delete removed the profile, but its Auth step failed.
+  The client SDK cannot delete or reset another user's login without its
+  password.
+- **Fix:** on `email-already-in-use`, Add customer now checks the entered
+  password against the existing login (`AuthService.uidForExistingLogin`, on a
+  temporary app).
+  - **Password matches, and no customer has that uid:** `users/{uid}` is
+    rewritten as an active customer (`FirestoreService.restoreCustomerLogin`)
+    and the save continues normally, so the customer can log in.
+  - **The customer already exists:** names them, and points to the Inactive
+    filter.
+  - **Delivery boy or admin login:** says so.
+  - **Wrong password:** explains, and points to Firebase Console →
+    Authentication to delete `<mobile>@ssdfarm.app` (user-only step).
+- Test: `restore_customer_login_test.dart` (3 tests). 122 shared tests pass.
+- Open: the user to retry 9983792917 on the device.
+
+## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
+
+- **Request:** Admin must be able to change any day's milk, delivery and
+  quantity, and each change must notify the customer with what was changed.
+- **Already there:** the day editor (`customer_day_screen.dart`) for status,
+  quantity and skip on any day.
+- **Added to the day editor:**
+  - **Change milk to Cow/Buffalo…** on any day. On a past day or today, a new
+    entry is made at the new milk's rate and the old one is flagged
+    `removed`. On an upcoming day, a single-day skip exception is added for
+    the old line and an Admin entry for the new milk.
+  - **Add a delivery for this day:** pick milk, slot and quantity. Past days
+    are saved as delivered; today and later as pending.
+  - **Remove this entry:** flags it `removed`; nothing is deleted.
+  - **Undo change for this day** on upcoming days, for single-day changes
+    only. A customer's "onward" requests are not touched.
+  - Upcoming days list Admin-added lines under the planned ones.
+- **Notifications:** every change sends an in-app notification (type
+  `deliveryChanged`) to the customer. The delivery boy gets one too when the
+  day is today or later.
+  - Quick Mark delivered / not delivered in Delivery tracking also notifies
+    the customer.
+  - These are bell notifications only, not phone push: the Spark plan has no
+    FCM sender.
+- Bills refresh after each change (`refreshBills`).
+- Admin-made rows are `adminEdited`, so the sync never overwrites them.
+- Open: on-device confirmation from the user.
+
 ## What's DONE — a day's value is the same everywhere, bills included (2 Dec 2026)
 
 The user asked that a quantity change "reflect in all places including

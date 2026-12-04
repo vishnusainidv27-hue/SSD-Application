@@ -167,11 +167,25 @@ class DeliveryPlanningService {
     final customer = await firestoreService.getCustomer(customerId);
     if (customer == null) return;
     final now = PriceModel.dateOnly(today ?? DateTime.now());
+    // A subscription has one quantity for its whole span, from its start
+    // date. So an edit (e.g. 7 L → 6 L, start 1 Dec) also applies to earlier
+    // days that nobody has marked yet, not just from today.
+    final subs = await firestoreService.getSubscriptions(customerId);
+    var from = now;
+    // Deactivating (or losing the delivery boy) only takes effect from
+    // today: earlier days are not hidden.
+    final followsPlan =
+        customer.active && customer.assignedDeliveryBoyId != null;
+    for (final s in followsPlan ? subs : const <SubscriptionModel>[]) {
+      final start = PriceModel.dateOnly(s.startDate);
+      if (start.isBefore(from)) from = start;
+    }
     await syncDeliveries(
-      from: now,
+      from: from,
       to: PriceModel.dateOnly(DateTime(now.year + 1, now.month, now.day)),
       customer: customer,
       today: now,
+      includePast: true,
     );
     await generateDeliveries(
         from: now, to: now, customer: customer, today: now);
@@ -181,11 +195,13 @@ class DeliveryPlanningService {
   /// setup. Without this, a row made earlier in the day kept the old quantity,
   /// milk type or delivery boy, and a deactivated customer stayed on the list.
   ///
-  /// Only rows from [today] onward (within [from]–[to]) that still follow the
-  /// plan are touched: status pending or skipped, never marked by anyone
-  /// (`markedAt` empty) and not corrected by Admin (`adminEdited`, see
-  /// [FirestoreService.saveDelivery]). Delivered / not-delivered rows and
-  /// every past day are history and stay exactly as they are.
+  /// Only rows from [today] onward (within [from]–[to]; with [includePast],
+  /// from [from] itself) that still follow the plan are touched: status
+  /// pending or skipped, never marked by anyone (`markedAt` empty) and not
+  /// corrected by Admin (`adminEdited`, see [FirestoreService.saveDelivery]).
+  /// Delivered / not-delivered rows are history and stay exactly as they are.
+  /// [refreshCustomer] passes [includePast] from the subscription start date,
+  /// so a quantity edit also reaches earlier days nobody has marked yet.
   ///
   /// Nothing is deleted. A row that no longer belongs on the list (customer
   /// deactivated, deleted or without a delivery boy, or the milk line is no
@@ -197,10 +213,11 @@ class DeliveryPlanningService {
     required DateTime to,
     CustomerModel? customer,
     DateTime? today,
+    bool includePast = false,
   }) async {
     final now = PriceModel.dateOnly(today ?? DateTime.now());
     var first = PriceModel.dateOnly(from);
-    if (first.isBefore(now)) first = now;
+    if (!includePast && first.isBefore(now)) first = now;
     final last = PriceModel.dateOnly(to);
     if (first.isAfter(last)) return 0;
 
