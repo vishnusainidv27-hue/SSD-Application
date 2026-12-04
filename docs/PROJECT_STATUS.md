@@ -1057,6 +1057,20 @@ every day's milk. They also said **do not delete anything**.
 - Test: `delivery_sync_test.dart` covers past unmarked rows changing while
   delivered rows stay. 119 shared tests pass.
 
+## What's DONE — "All societies" / "All delivery boys" filters reset again (4 Dec 2026)
+
+- **Problem:** in Delivery tracking, after choosing a society, choosing
+  "All societies" did nothing; the filter stayed on.
+- **Cause:** Flutter's `PopupMenuButton` treats an item whose value is `null`
+  as a cancel, so `onSelected` never fired.
+- **Fix:** those items now use `''`, and the handler maps `''` back to `null`.
+  This applies to:
+  - Delivery tracking (society and delivery boy);
+  - the Customers list (society);
+  - the Collection, Consumption, Delivery and Outstanding dues reports.
+- **Rule for new code:** never use `value: null` for a PopupMenuItem.
+- Open: on-device confirmation from the user.
+
 ## What's DONE — "already exists" number that can't log in (4 Dec 2026)
 
 - **Problem:** adding a customer with +91 99837 92917 said "A login for this

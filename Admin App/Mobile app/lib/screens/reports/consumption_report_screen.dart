@@ -127,11 +127,11 @@ class _ConsumptionReportScreenState extends State<ConsumptionReportScreen> {
                         if (societies.isEmpty) return const SizedBox.shrink();
                         return PopupMenuButton<String?>(
                           onSelected: (v) => setState(() {
-                            _society = v;
+                            _society = (v == null || v.isEmpty) ? null : v;
                             _days = _load();
                           }),
                           itemBuilder: (_) => [
-                            const PopupMenuItem<String?>(value: null, child: Text('All societies')),
+                            const PopupMenuItem<String?>(value: '', child: Text('All societies')),
                             for (final soc in societies)
                               PopupMenuItem<String?>(value: soc, child: Text(soc)),
                           ],
