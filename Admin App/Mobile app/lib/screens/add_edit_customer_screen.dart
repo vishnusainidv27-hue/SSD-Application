@@ -323,12 +323,20 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         passwordToShare = _createdPassword;
       } else {
         passwordToShare = _passwordController.text;
-        customerId = await widget.authService.createUserAccount(
-          mobile: mobile,
-          password: passwordToShare,
-          name: name,
-          role: 'customer',
-        );
+        String? uid;
+        try {
+          uid = await widget.authService.createUserAccount(
+            mobile: mobile,
+            password: passwordToShare,
+            name: name,
+            role: 'customer',
+          );
+        } on FirebaseAuthException catch (e) {
+          if (e.code != 'email-already-in-use') rethrow;
+          uid = await _recoverExistingLogin(mobile, passwordToShare, name);
+          if (uid == null) return; // _fail already explained why
+        }
+        customerId = uid;
         _createdUid = customerId;
         _createdPassword = passwordToShare;
       }
@@ -418,6 +426,50 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     } catch (_) {
       _fail('Something went wrong. Please try again.');
     }
+  }
+
+  /// The mobile number already has a login but (usually) no customer: an
+  /// earlier create stopped after the login was made, or a delete removed the
+  /// profile but not the login. That login can't sign in (no customer
+  /// profile) and blocked creating the customer again.
+  ///
+  /// If [password] is that login's password, its uid is returned and the
+  /// `users` profile is (re)written as an active customer, so the normal save
+  /// continues and the customer can log in. Otherwise returns null after
+  /// explaining the problem with [_fail].
+  Future<String?> _recoverExistingLogin(
+      String mobile, String password, String name) async {
+    final String uid;
+    try {
+      uid = await widget.authService
+          .uidForExistingLogin(mobile: mobile, password: password);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'network-request-failed') {
+        _fail('No internet connection. Please try again.');
+      } else {
+        _fail('A login for $mobile already exists from an earlier attempt, '
+            'with a different password. Enter the password used then and tap '
+            'Save again — or delete that login in Firebase Console → '
+            'Authentication (search $mobile@ssdfarm.app) and try again.');
+      }
+      return null;
+    }
+
+    final fs = widget.firestoreService;
+    final existing = await fs.getCustomer(uid);
+    if (existing != null) {
+      _fail('This number already belongs to customer "${existing.name}". '
+          'Find them in the customer list (check the Inactive filter too).');
+      return null;
+    }
+    final role = await fs.getUserRole(uid);
+    if (role != null && role != 'customer') {
+      _fail('This number is already used by a '
+          '${role == 'deliveryBoy' ? 'delivery boy' : role} login.');
+      return null;
+    }
+    await fs.restoreCustomerLogin(uid: uid, name: name, mobile: mobile);
+    return uid;
   }
 
   void _fail(String message) {

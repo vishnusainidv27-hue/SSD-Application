@@ -228,6 +228,8 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - From a customer's delivery calendar, tapping a date shows that day's status for each slot and milk (delivered, not delivered, pending, skipped), with quantity and rate. Admin can correct a past or today entry (status, quantity, skip, or back to pending), and can skip or change the quantity of an upcoming day for one milk and slot
 
+- On any day (past, today or upcoming) Admin can also change a line's milk type (Cow ↔ Buffalo) for that day only, add an extra delivery (milk, slot, quantity), remove an entry, and undo an upcoming day's change. Every Admin change sends an in-app notification to the customer ("SSD Farm updated your delivery for <date>: <what changed>"), and to their delivery boy when the day is today or later. Marking from Delivery tracking also notifies the customer
+
 - Day-wise, society-wise, and delivery-boy-wise delivery status: Delivered / Not Delivered / Skipped-by-customer / Pending
 
 - Filters: date range, society, delivery boy, milk type, delivery status, customer

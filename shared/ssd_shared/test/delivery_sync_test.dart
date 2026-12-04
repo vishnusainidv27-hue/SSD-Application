@@ -96,6 +96,31 @@ void main() {
     expect(row['status'], 'pending');
   });
 
+  test('a quantity change also reaches unmarked past days since the start date, '
+      'but not marked ones', () async {
+    final twoDaysAgo = DateTime(2026, 9, 23);
+    await save(customer(), [sub(MilkType.cow, 7)]);
+    await generate(twoDaysAgo, today);
+    // Two days ago was delivered at 7 L; yesterday was never marked.
+    await firestoreService.markDelivery(DeliveryModel(
+      customerId: 'c1',
+      date: twoDaysAgo,
+      milkType: MilkType.cow,
+      quantityLitres: 7,
+      rateApplied: 60,
+      status: DeliveryStatus.delivered,
+      deliveryBoyId: 'boy1',
+    ));
+
+    await save(customer(), [sub(MilkType.cow, 6)]);
+    await planning.refreshCustomer('c1', today: today);
+
+    expect((await raw(twoDaysAgo, MilkType.cow))['quantityLitres'], 7,
+        reason: 'delivered is history');
+    expect((await raw(yesterday, MilkType.cow))['quantityLitres'], 6);
+    expect((await raw(today, MilkType.cow))['quantityLitres'], 6);
+  });
+
   test('a milk type change hides the old line and adds the new one', () async {
     await save(customer(), [sub(MilkType.cow, 1)]);
     await generate(today, today);

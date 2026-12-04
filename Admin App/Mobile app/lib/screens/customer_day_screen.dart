@@ -42,6 +42,15 @@ const _reasons = [
 String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
 
 final DateFormat _dayFormat = DateFormat('EEEE, dd MMM yyyy');
+final DateFormat _shortDate = DateFormat('EEE, dd MMM');
+
+/// 1.0 → "1", 1.5 → "1.5".
+String _fmtQty(double litres) => litres == litres.roundToDouble()
+    ? litres.toStringAsFixed(0)
+    : litres.toString();
+
+String _lineLabel(DeliverySlot slot, MilkType milk) =>
+    '${slot.label} ${_milkLabel(milk)}';
 
 class _CustomerDayScreenState extends State<CustomerDayScreen> {
   late final DateTime _day = DateUtils.dateOnly(widget.date);
@@ -54,6 +63,18 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   List<DeliveryModel> _rows = const [];
   List<PlannedDelivery> _planned = const [];
   List<DeliveryExceptionModel> _exceptions = const [];
+  List<SubscriptionModel> _subs = const [];
+
+  DateTime get _today => DateUtils.dateOnly(DateTime.now());
+
+  /// Future-day entries Admin added by hand (a line the plan doesn't have,
+  /// e.g. an extra delivery or a milk type changed for that day).
+  List<DeliveryModel> get _extras => [
+        for (final r in _rows)
+          if (!_planned
+              .any((p) => p.milkType == r.milkType && p.slot == r.timeSlot))
+            r,
+      ];
 
   @override
   void initState() {
@@ -95,6 +116,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           date: _day,
         );
         _exceptions = exceptions;
+        _subs = subs;
         _loading = false;
       });
     } catch (_) {
@@ -118,18 +140,190 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _run(Future<void> Function() action, String success) async {
+  /// Runs one Admin change. [notice] (what changed, e.g. "Morning Cow 7 L →
+  /// 6 L") is sent as a notification once the change is saved.
+  Future<void> _run(Future<void> Function() action, String success,
+      {String? notice}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
       _snack(success);
+      if (notice != null) _notifyChange(notice);
       await _load();
     } catch (_) {
       _snack('Could not save. Check your connection and try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Tells the customer (always) and their delivery boy (today or later, when
+  /// it changes their list) what Admin changed on this day. In-app
+  /// notifications (bell icon); a failed send never undoes the change.
+  void _notifyChange(String what) {
+    final date = _shortDate.format(_day);
+    final fs = widget.firestoreService;
+    fs
+        .notify(
+          targetUserRef: widget.customer.id,
+          type: 'deliveryChanged',
+          message: 'SSD Farm updated your delivery for $date: $what.',
+        )
+        .catchError((_) {});
+    final boy = widget.customer.assignedDeliveryBoyId;
+    if (boy != null && !_day.isBefore(_today)) {
+      fs
+          .notify(
+            targetUserRef: boy,
+            type: 'deliveryChanged',
+            message:
+                '${widget.customer.name}: delivery for $date updated — $what.',
+          )
+          .catchError((_) {});
+    }
+  }
+
+  /// The grade and rate [milk] is priced at on this day (the customer's grade
+  /// for that milk if they take it, else Standard).
+  Future<(String, double)> _rateFor(MilkType milk) async {
+    final grade = _subs
+            .where((s) => s.milkType == milk)
+            .map((s) => s.grade)
+            .firstOrNull ??
+        PriceModel.defaultGrade;
+    final prices = await widget.pricingService.pricesFor(milk, grade: grade);
+    return (grade, PricingService.rateFor(prices, _day)?.ratePerLitre ?? 0);
+  }
+
+  static MilkType _other(MilkType t) =>
+      t == MilkType.cow ? MilkType.buffalo : MilkType.cow;
+
+  static String _q(double litres) => '${_fmtQty(litres)} L';
+
+  Future<bool> _confirm(String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Change')),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// Adds a delivery line for this day only (any day): milk, slot and
+  /// quantity. Past days are saved as delivered, today and later as pending;
+  /// the status can then be changed like any other entry.
+  Future<void> _addDelivery() async {
+    final line = await showDialog<_NewLine>(
+      context: context,
+      builder: (_) => const _AddDeliveryDialog(),
+    );
+    if (line == null || !mounted) return;
+    final taken = _rows.any(
+            (r) => r.milkType == line.milk && r.timeSlot == line.slot) ||
+        (_isFuture &&
+            _planned.any((p) => p.milkType == line.milk && p.slot == line.slot));
+    final label = '${line.slot.label} ${_milkLabel(line.milk)}';
+    if (taken) {
+      _snack('This day already has $label — change its quantity instead.');
+      return;
+    }
+    await _run(() async {
+      final (grade, rate) = await _rateFor(line.milk);
+      await widget.firestoreService.saveDelivery(DeliveryModel(
+        customerId: widget.customer.id,
+        date: _day,
+        milkType: line.milk,
+        grade: grade,
+        quantityLitres: line.qty,
+        rateApplied: rate,
+        status: _day.isBefore(_today)
+            ? DeliveryStatus.delivered
+            : DeliveryStatus.pending,
+        remark: 'Added by Admin',
+        deliveryBoyId: widget.customer.assignedDeliveryBoyId,
+        timeSlot: line.slot,
+      ));
+      await widget.pricingService.refreshBills(widget.customer.id, _day);
+    }, 'Delivery added.', notice: '$label ${_q(line.qty)} added');
+  }
+
+  /// Takes an entry Admin added off this day (kept in Firestore, flagged
+  /// removed — the same as every other removal).
+  Future<void> _removeRow(DeliveryModel row) => _run(() async {
+        await widget.firestoreService.saveDelivery(DeliveryModel(
+          customerId: row.customerId,
+          date: row.date,
+          milkType: row.milkType,
+          grade: row.grade,
+          quantityLitres: 0,
+          rateApplied: row.rateApplied,
+          status: DeliveryStatus.skipped,
+          remark: 'Removed by Admin',
+          deliveryBoyId: row.deliveryBoyId,
+          timeSlot: row.timeSlot,
+          removed: true,
+        ));
+        await widget.pricingService.refreshBills(row.customerId, row.date);
+      }, 'Entry removed.',
+          notice: '${row.timeSlot.label} ${_milkLabel(row.milkType)} removed');
+
+  /// Replaces [row]'s milk with the other milk for this day only: same slot,
+  /// quantity and status, priced at the new milk's rate. The old entry is
+  /// kept, flagged removed.
+  Future<void> _changeRowMilk(DeliveryModel row) async {
+    final to = _other(row.milkType);
+    if (_rows.any((r) => r.milkType == to && r.timeSlot == row.timeSlot)) {
+      _snack('This day already has ${row.timeSlot.label} ${_milkLabel(to)} — '
+          'change its quantity instead.');
+      return;
+    }
+    final from = _milkLabel(row.milkType);
+    if (!await _confirm('Change milk for this day?',
+        '${row.timeSlot.label}: $from → ${_milkLabel(to)} '
+            '(${_q(row.quantityLitres)}), only on ${_shortDate.format(_day)}.')) {
+      return;
+    }
+    await _run(() async {
+      final (grade, rate) = await _rateFor(to);
+      await widget.firestoreService.saveDelivery(DeliveryModel(
+        customerId: row.customerId,
+        date: row.date,
+        milkType: to,
+        grade: grade,
+        quantityLitres: row.quantityLitres,
+        rateApplied: rate,
+        status: row.status,
+        remark: row.remark,
+        deliveryBoyId: row.deliveryBoyId ?? widget.customer.assignedDeliveryBoyId,
+        timeSlot: row.timeSlot,
+      ));
+      await widget.firestoreService.saveDelivery(DeliveryModel(
+        customerId: row.customerId,
+        date: row.date,
+        milkType: row.milkType,
+        grade: row.grade,
+        quantityLitres: 0,
+        rateApplied: row.rateApplied,
+        status: DeliveryStatus.skipped,
+        remark: 'Changed to ${_milkLabel(to)} by Admin',
+        deliveryBoyId: row.deliveryBoyId,
+        timeSlot: row.timeSlot,
+        removed: true,
+      ));
+      await widget.pricingService.refreshBills(row.customerId, row.date);
+    }, 'Changed to ${_milkLabel(to)}.',
+        notice: '${row.timeSlot.label} milk changed from $from to '
+            '${_milkLabel(to)} (${_q(row.quantityLitres)})');
   }
 
   // ------------------------------------------------ past / today: real entries
@@ -177,18 +371,23 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       () => _setRow(row,
           status: DeliveryStatus.notDelivered, remark: reason),
       'Marked not delivered.',
+      notice: '${_lineLabel(row.timeSlot, row.milkType)} marked not '
+          'delivered ($reason)',
     );
   }
 
   Future<void> _changeRowQuantity(DeliveryModel row) async {
     final qty = await _askQuantity(context, row.quantityLitres);
     if (qty == null || !mounted) return;
-    await _run(() => _setRow(row, quantity: qty), 'Quantity updated.');
+    await _run(() => _setRow(row, quantity: qty), 'Quantity updated.',
+        notice: '${_lineLabel(row.timeSlot, row.milkType)} quantity '
+            '${_q(row.quantityLitres)} → ${_q(qty)}');
   }
 
   Future<void> _skipRow(DeliveryModel row) => _run(
         () => _setRow(row, status: DeliveryStatus.skipped, quantity: 0),
         'Skipped.',
+        notice: '${_lineLabel(row.timeSlot, row.milkType)} — no delivery',
       );
 
   // ----------------------------------------------- future: planned deliveries
@@ -214,7 +413,8 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           ),
         ]);
         await _syncDay();
-      }, 'Skipped for this day.');
+      }, 'Skipped for this day.',
+          notice: '${_lineLabel(p.slot, p.milkType)} — no delivery');
 
   Future<void> _futureChangeQuantity(PlannedDelivery p) async {
     final qty = await _askQuantity(context, p.quantityLitres);
@@ -233,28 +433,80 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
         ),
       ]);
       await _syncDay();
-    }, 'Quantity changed for this day.');
+    }, 'Quantity changed for this day.',
+        notice: '${_lineLabel(p.slot, p.milkType)} quantity '
+            '${_q(p.quantityLitres)} → ${_q(qty)}');
   }
+
+  /// This day's own (single-day) skip or quantity change for one line.
+  /// Customer requests that run "from this day onward" are not included —
+  /// those are managed in the approval queue.
+  List<DeliveryExceptionModel> _dayChangesFor(PlannedDelivery p) => [
+        for (final e in _exceptions)
+          if (e.date == _day &&
+              e.appliesFrom == ExceptionScope.single &&
+              (e.milkType == null || e.milkType == p.milkType) &&
+              (e.slot == null || e.slot == p.slot))
+            e,
+      ];
 
   /// Removes the skip or quantity change this day has for one line, so the
   /// planned delivery comes back.
   Future<void> _futureRemoveChange(PlannedDelivery p) => _run(() async {
-        final mine = [
-          for (final e in _exceptions)
-            if (e.date == _day &&
-                e.type ==
-                    (p.skipped
-                        ? ExceptionType.skip
-                        : ExceptionType.quantityChange) &&
-                (e.milkType == null || e.milkType == p.milkType) &&
-                (e.slot == null || e.slot == p.slot))
-              e,
-        ];
-        for (final e in mine) {
+        for (final e in _dayChangesFor(p)) {
           await widget.firestoreService.deleteException(e.id);
         }
         await _syncDay();
-      }, 'Change removed.');
+      }, 'Change removed.',
+          notice: '${_lineLabel(p.slot, p.milkType)} back to the usual plan');
+
+  /// Future day: the planned line is skipped for this day and the other milk
+  /// is added in its place (same slot and quantity).
+  Future<void> _futureChangeMilk(PlannedDelivery p) async {
+    final to = _other(p.milkType);
+    if (_planned.any((x) => x.milkType == to && x.slot == p.slot) ||
+        _rows.any((r) => r.milkType == to && r.timeSlot == p.slot)) {
+      _snack('This day already has ${_lineLabel(p.slot, to)} — '
+          'change its quantity instead.');
+      return;
+    }
+    final from = _milkLabel(p.milkType);
+    if (!await _confirm('Change milk for this day?',
+        '${p.slot.label}: $from → ${_milkLabel(to)} '
+            '(${_q(p.quantityLitres)}), only on ${_shortDate.format(_day)}.')) {
+      return;
+    }
+    await _run(() async {
+      final uid = widget.authService.currentUserId;
+      await widget.firestoreService.saveExceptions([
+        DeliveryExceptionModel(
+          customerId: widget.customer.id,
+          date: _day,
+          type: ExceptionType.skip,
+          milkType: p.milkType,
+          slot: p.slot,
+          approvedBy: uid,
+          note: 'Changed to ${_milkLabel(to)} by Admin',
+        ),
+      ]);
+      final (grade, rate) = await _rateFor(to);
+      await widget.firestoreService.saveDelivery(DeliveryModel(
+        customerId: widget.customer.id,
+        date: _day,
+        milkType: to,
+        grade: grade,
+        quantityLitres: p.quantityLitres,
+        rateApplied: rate,
+        status: DeliveryStatus.pending,
+        remark: 'Changed from $from by Admin',
+        deliveryBoyId: widget.customer.assignedDeliveryBoyId,
+        timeSlot: p.slot,
+      ));
+      await _syncDay();
+    }, 'Changed to ${_milkLabel(to)}.',
+        notice: '${p.slot.label} milk changed from $from to '
+            '${_milkLabel(to)} (${_q(p.quantityLitres)})');
+  }
 
   // ------------------------------------------------------------------ build
 
@@ -293,6 +545,12 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
                     ),
                     const SizedBox(height: 12),
                     if (_isFuture) ..._futureBody(theme) else ..._pastBody(theme),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _addDelivery,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add a delivery for this day'),
+                    ),
                   ],
                 ),
     );
@@ -322,22 +580,31 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           actions: [
             _Action('Mark delivered', Icons.check_circle_outline,
                 () => _run(() => _setRow(r, status: DeliveryStatus.delivered, remark: null),
-                    'Marked delivered.')),
+                    'Marked delivered.',
+                    notice: '${_lineLabel(r.timeSlot, r.milkType)} marked '
+                        'delivered (${_q(r.quantityLitres)})')),
             _Action('Mark not delivered…', Icons.cancel_outlined,
                 () => _markNotDelivered(r)),
             _Action('Change quantity…', Icons.local_drink_outlined,
                 () => _changeRowQuantity(r)),
+            _Action('Change milk to ${_milkLabel(_other(r.milkType))}…',
+                Icons.swap_horiz, () => _changeRowMilk(r)),
             _Action('Skip this line', Icons.block, () => _skipRow(r)),
             _Action('Set to pending', Icons.schedule,
                 () => _run(() => _setRow(r, status: DeliveryStatus.pending, remark: null),
-                    'Set to pending.')),
+                    'Set to pending.',
+                    notice: '${_lineLabel(r.timeSlot, r.milkType)} set back '
+                        'to pending')),
+            _Action('Remove this entry', Icons.delete_outline,
+                () => _removeRow(r)),
           ],
         ),
     ];
   }
 
   List<Widget> _futureBody(ThemeData theme) {
-    if (_planned.isEmpty) {
+    final extras = _extras;
+    if (_planned.isEmpty && extras.isEmpty) {
       return [
         Text('Nothing is scheduled for this day.',
             style: theme.textTheme.bodyMedium),
@@ -357,11 +624,30 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
               : theme.colorScheme.primary,
           actions: [
             if (!p.skipped) ...[
-              _Action('Skip this line', Icons.block, () => _futureSkip(p)),
               _Action('Change quantity…', Icons.local_drink_outlined,
                   () => _futureChangeQuantity(p)),
-            ] else
-              _Action('Remove skip', Icons.undo, () => _futureRemoveChange(p)),
+              _Action('Change milk to ${_milkLabel(_other(p.milkType))}…',
+                  Icons.swap_horiz, () => _futureChangeMilk(p)),
+              _Action('Skip this line', Icons.block, () => _futureSkip(p)),
+            ],
+            if (_dayChangesFor(p).isNotEmpty)
+              _Action(p.skipped ? 'Remove skip' : 'Undo change for this day',
+                  Icons.undo, () => _futureRemoveChange(p)),
+          ],
+        ),
+      for (final r in extras)
+        _rowCard(
+          theme,
+          title: '${r.timeSlot.label} · ${_milkLabel(r.milkType)}',
+          subtitle: '${r.quantityLitres} L · added for this day'
+              '${r.remark == null || r.remark!.isEmpty ? '' : '\n${r.remark}'}',
+          status: 'Added',
+          statusColor: theme.colorScheme.primary,
+          actions: [
+            _Action('Change quantity…', Icons.local_drink_outlined,
+                () => _changeRowQuantity(r)),
+            _Action('Remove this entry', Icons.delete_outline,
+                () => _removeRow(r)),
           ],
         ),
     ];
@@ -432,6 +718,94 @@ class _Action {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+}
+
+/// A delivery line Admin adds for one day.
+class _NewLine {
+  const _NewLine(this.milk, this.slot, this.qty);
+  final MilkType milk;
+  final DeliverySlot slot;
+  final double qty;
+}
+
+class _AddDeliveryDialog extends StatefulWidget {
+  const _AddDeliveryDialog();
+
+  @override
+  State<_AddDeliveryDialog> createState() => _AddDeliveryDialogState();
+}
+
+class _AddDeliveryDialogState extends State<_AddDeliveryDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController(text: '1');
+  MilkType _milk = MilkType.cow;
+  DeliverySlot _slot = DeliverySlot.morning;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.of(context)
+        .pop(_NewLine(_milk, _slot, double.parse(_controller.text.trim())));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add a delivery'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<MilkType>(
+              segments: [
+                for (final t in MilkType.values)
+                  ButtonSegment(value: t, label: Text(_milkLabel(t))),
+              ],
+              selected: {_milk},
+              onSelectionChanged: (s) => setState(() => _milk = s.first),
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<DeliverySlot>(
+              segments: [
+                for (final s in DeliverySlot.values)
+                  ButtonSegment(value: s, label: Text(s.label)),
+              ],
+              selected: {_slot},
+              onSelectionChanged: (s) => setState(() => _slot = s.first),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _controller,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Quantity (litres)',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) {
+                final q = double.tryParse(v?.trim() ?? '');
+                return (q == null || q <= 0) ? 'Enter a quantity above 0' : null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Add')),
+      ],
+    );
+  }
 }
 
 Future<double?> _askQuantity(BuildContext context, double current) {

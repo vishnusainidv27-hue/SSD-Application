@@ -76,7 +76,7 @@ class _DeliveryReportScreenState extends State<DeliveryReportScreen> {
           for (final r in rows)
             [
               _dateFormat.format(r.delivery.date),
-              r.customer?.name ?? r.delivery.customerId,
+              r.customer?.name ?? 'Deleted customer',
               r.customer?.societyName ?? '',
               _milkLabel(r.delivery.milkType),
               '${r.delivery.quantityLitres}',
@@ -191,7 +191,7 @@ class _DeliveryReportScreenState extends State<DeliveryReportScreen> {
                         itemBuilder: (_, i) {
                           final r = shown[i];
                           return ListTile(
-                            title: Text(r.customer?.name ?? r.delivery.customerId),
+                            title: Text(r.customer?.name ?? 'Deleted customer'),
                             subtitle: Text('${_dateFormat.format(r.delivery.date)} · '
                                 '${r.customer?.societyName ?? ''} · '
                                 '${_milkLabel(r.delivery.milkType)} · '

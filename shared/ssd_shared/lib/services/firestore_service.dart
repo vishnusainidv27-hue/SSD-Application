@@ -201,6 +201,26 @@ class FirestoreService {
   Future<void> setUserActive(String uid, bool active) =>
       _db.collection(_users).doc(uid).update({'active': active});
 
+  /// Admin-only. The `role` on `users/{uid}`, or null if there's no profile.
+  Future<String?> getUserRole(String uid) async =>
+      (await _db.collection(_users).doc(uid).get()).data()?['role'] as String?;
+
+  /// Admin-only. (Re)writes `users/{uid}` as an active customer, for a login
+  /// left without a profile (see `AuthService.uidForExistingLogin`), so the
+  /// customer can sign in once their customer profile is saved.
+  Future<void> restoreCustomerLogin({
+    required String uid,
+    required String name,
+    required String mobile,
+  }) =>
+      _db.collection(_users).doc(uid).set({
+        'name': name,
+        'mobile': mobile,
+        'role': 'customer',
+        'active': true,
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
   /// Admin-only. Removes everything that identifies a user in the app: their
   /// `users` profile, `customers` profile and `subscriptions` (both milk
   /// types), in one batch. Delivery, bill and payment history is deliberately
