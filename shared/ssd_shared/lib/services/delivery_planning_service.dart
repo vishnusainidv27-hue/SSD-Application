@@ -54,8 +54,7 @@ class DeliveryPlanningService {
     final toFix = <DocumentReference<Map<String, dynamic>>, double>{};
     for (final doc in snap.docs) {
       final data = doc.data();
-      final milk = MilkType.values.firstWhere(
-          (t) => t.name == data['milkType'],
+      final milk = MilkType.values.firstWhere((t) => t.name == data['milkType'],
           orElse: () => MilkType.cow);
       final grade = data['grade'] as String? ?? PriceModel.defaultGrade;
       final date = data['date'] as Timestamp?;
@@ -63,8 +62,9 @@ class DeliveryPlanningService {
       final key = '${milk.name}|$grade';
       final prices = priceCache[key] ??=
           await pricingService.pricesFor(milk, grade: grade);
-      final rate = PricingService.rateFor(
-          prices, PriceModel.dayFromTimestamp(date))?.ratePerLitre;
+      final rate =
+          PricingService.rateFor(prices, PriceModel.dayFromTimestamp(date))
+              ?.ratePerLitre;
       if (rate != null && rate > 0) toFix[doc.reference] = rate;
     }
 
@@ -96,12 +96,23 @@ class DeliveryPlanningService {
     CustomerModel? customer,
     DateTime? today,
   }) async {
+    // Customers with no delivery boy (or one who was deactivated or deleted)
+    // go to the default one first, so they get rows at all.
+    final assigned = await assignDefaultDeliveryBoy(customer == null
+        ? await firestoreService.getAllCustomers()
+        : [customer]);
+    final customers = assigned.customers;
     await syncDeliveries(
-        from: from, to: to, customer: customer, today: today);
+        from: from,
+        to: to,
+        customer: customer == null ? null : customers.single,
+        today: today);
     final first = PriceModel.dateOnly(from);
     final last = PriceModel.dateOnly(to);
-    final customers =
-        customer == null ? await firestoreService.getAllCustomers() : [customer];
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    // Everyone: one date-range read of the rows that already exist, instead
+    // of one read per planned row (this runs for a week at a time).
+    final existing = customer == null ? await _existingIds(first, last) : null;
     final priceCache = <String, List<PriceModel>>{};
 
     final toCreate = <DeliveryModel>[];
@@ -113,7 +124,8 @@ class DeliveryPlanningService {
 
       for (var day = first;
           !day.isAfter(last);
-          day = PriceModel.dateOnly(DateTime(day.year, day.month, day.day + 1))) {
+          day =
+              PriceModel.dateOnly(DateTime(day.year, day.month, day.day + 1))) {
         final plan = plannedDeliveriesForDate(
           subscriptions: subscriptions,
           exceptions: exceptions,
@@ -121,8 +133,12 @@ class DeliveryPlanningService {
         );
         for (final item in plan) {
           final id = DeliveryModel.idFor(c.id, day, item.milkType, item.slot);
-          final exists = await _db.collection(_deliveries).doc(id).get();
-          if (exists.exists) continue; // already generated or already marked
+          // Already generated or already marked: leave it.
+          if (existing != null) {
+            if (existing.contains(id)) continue;
+          } else if ((await _db.collection(_deliveries).doc(id).get()).exists) {
+            continue;
+          }
 
           final cacheKey = '${item.milkType.name}|${item.grade}';
           final prices = priceCache[cacheKey] ??=
@@ -136,9 +152,8 @@ class DeliveryPlanningService {
             grade: item.grade,
             quantityLitres: item.skipped ? 0 : item.quantityLitres,
             rateApplied: rate,
-            status: item.skipped
-                ? DeliveryStatus.skipped
-                : DeliveryStatus.pending,
+            status:
+                item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending,
             deliveryBoyId: c.assignedDeliveryBoyId,
             timeSlot: item.slot,
           ));
@@ -153,7 +168,89 @@ class DeliveryPlanningService {
       }
       await batch.commit();
     }
+
+    // A customer just moved to the default delivery boy: their earlier
+    // unmarked rows (still under the old boy, or flagged removed for having
+    // none) follow, and the last [backfillDays] days are filled in so they
+    // show on the boy's history too.
+    for (final c in assigned.reassigned) {
+      if (!c.active) continue;
+      await refreshCustomer(c.id, today: now);
+      await generateDeliveries(
+          from: _daysBefore(now, backfillDays - 1),
+          to: now,
+          customer: c,
+          today: now);
+    }
     return toCreate.length;
+  }
+
+  /// How many days, today included, are filled in when a customer gets a
+  /// delivery boy, and when the Admin app starts ([generateRecentDeliveries]).
+  /// Matches the Delivery Boy App's 7-day summary.
+  static const int backfillDays = 7;
+
+  static DateTime _daysBefore(DateTime day, int days) =>
+      PriceModel.dateOnly(DateTime(day.year, day.month, day.day - days));
+
+  /// Creates any missing rows for the last [backfillDays] days, today
+  /// included, for every customer. Run when the Admin app starts, so the
+  /// delivery boy's list for today exists even if Admin never opens Delivery
+  /// tracking, and a day Admin missed is filled in afterwards.
+  Future<int> generateRecentDeliveries({DateTime? today}) {
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    return generateDeliveries(
+        from: _daysBefore(now, backfillDays - 1), to: now, today: now);
+  }
+
+  /// Ids of every `deliveries` row dated [first]–[last], removed ones
+  /// included (they exist, so they are not made again).
+  Future<Set<String>> _existingIds(DateTime first, DateTime last) async {
+    final snap = await _db
+        .collection(_deliveries)
+        .where('date', isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(first))
+        .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(last))
+        .get();
+    return {for (final doc in snap.docs) doc.id};
+  }
+
+  /// Gives every customer in [customers] with no delivery boy, or one who is
+  /// no longer an active delivery boy (deactivated or deleted), the default
+  /// one ([FirestoreService.defaultDeliveryBoyId]: the only active delivery
+  /// boy). Saved on the customer, so it stays until Admin changes it on
+  /// Add/Edit customer, and the delivery boy can open the customer's details.
+  /// With no or several active delivery boys nothing changes. Returns the
+  /// customers as they are now, and the ones that changed.
+  Future<({List<CustomerModel> customers, List<CustomerModel> reassigned})>
+      assignDefaultDeliveryBoy(List<CustomerModel> customers) async {
+    if (customers.isEmpty)
+      return (customers: customers, reassigned: const <CustomerModel>[]);
+    final boy = await firestoreService.defaultDeliveryBoyId();
+    if (boy == null) {
+      return (customers: customers, reassigned: const <CustomerModel>[]);
+    }
+    final updated = <CustomerModel>[];
+    final reassigned = <CustomerModel>[];
+    for (final c in customers) {
+      if (c.assignedDeliveryBoyId == boy) {
+        updated.add(c);
+      } else {
+        // With one active delivery boy, any other id is unset, deactivated
+        // or deleted.
+        final moved = c.withDeliveryBoy(boy);
+        updated.add(moved);
+        reassigned.add(moved);
+      }
+    }
+    for (var i = 0; i < reassigned.length; i += _batchSize) {
+      final batch = _db.batch();
+      for (final c in reassigned.skip(i).take(_batchSize)) {
+        batch.update(_db.collection('customers').doc(c.id),
+            {'assignedDeliveryBoyId': boy});
+      }
+      await batch.commit();
+    }
+    return (customers: updated, reassigned: reassigned);
   }
 
   /// Call after anything about one customer changes (saved on Add/Edit,
@@ -164,8 +261,10 @@ class DeliveryPlanningService {
   /// next opens Delivery tracking. A deleted customer is left to the next
   /// tracking refresh, which flags their rows as removed.
   Future<void> refreshCustomer(String customerId, {DateTime? today}) async {
-    final customer = await firestoreService.getCustomer(customerId);
-    if (customer == null) return;
+    final saved = await firestoreService.getCustomer(customerId);
+    if (saved == null) return;
+    final assigned = await assignDefaultDeliveryBoy([saved]);
+    final customer = assigned.customers.single;
     final now = PriceModel.dateOnly(today ?? DateTime.now());
     // A subscription has one quantity for its whole span, from its start
     // date. So an edit (e.g. 7 L → 6 L, start 1 Dec) also applies to earlier
@@ -187,8 +286,14 @@ class DeliveryPlanningService {
       today: now,
       includePast: true,
     );
+    // Just given the default delivery boy: fill in the last few days too.
     await generateDeliveries(
-        from: now, to: now, customer: customer, today: now);
+        from: assigned.reassigned.isEmpty
+            ? now
+            : _daysBefore(now, backfillDays - 1),
+        to: now,
+        customer: customer,
+        today: now);
   }
 
   /// Brings rows that already exist in line with each customer's current
@@ -229,7 +334,8 @@ class DeliveryPlanningService {
         : query
             .where('date',
                 isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(first))
-            .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(last));
+            .where('date',
+                isLessThanOrEqualTo: PriceModel.dayToTimestamp(last));
     final snap = await query.get();
     final rows = [
       for (final doc in snap.docs)
@@ -243,8 +349,8 @@ class DeliveryPlanningService {
     final subsCache = <String, List<SubscriptionModel>>{};
     final exceptionsCache = <String, List<DeliveryExceptionModel>>{};
     final priceCache = <String, List<PriceModel>>{};
-    final updates = <DocumentReference<Map<String, dynamic>>,
-        Map<String, dynamic>>{};
+    final updates =
+        <DocumentReference<Map<String, dynamic>>, Map<String, dynamic>>{};
 
     for (final doc in rows) {
       final row = DeliveryModel.fromFirestore(doc);
@@ -284,10 +390,9 @@ class DeliveryPlanningService {
         final prices = priceCache[cacheKey] ??=
             await pricingService.pricesFor(item.milkType, grade: item.grade);
         want = {
-          'status': (item.skipped
-                  ? DeliveryStatus.skipped
-                  : DeliveryStatus.pending)
-              .name,
+          'status':
+              (item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending)
+                  .name,
           'quantityLitres': item.skipped ? 0 : item.quantityLitres,
           'grade': item.grade,
           'rateApplied':

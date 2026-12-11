@@ -163,9 +163,9 @@ class _DeliveryReportScreenState extends State<DeliveryReportScreen> {
                     ],
                     if (societies.isNotEmpty)
                       PopupMenuButton<String?>(
-                        onSelected: (v) => setState(() => _society = v),
+                        onSelected: (v) => setState(() => _society = (v == null || v.isEmpty) ? null : v),
                         itemBuilder: (_) => [
-                          const PopupMenuItem<String?>(value: null, child: Text('All societies')),
+                          const PopupMenuItem<String?>(value: '', child: Text('All societies')),
                           for (final s in societies)
                             PopupMenuItem<String?>(value: s, child: Text(s)),
                         ],

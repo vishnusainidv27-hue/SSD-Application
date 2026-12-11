@@ -321,6 +321,8 @@ other grades of the *same* milk type.
 - Delivery boy logins are created through the same screen/flow as customer logins, so the same copy/share credentials step described in § 4.2.1 applies: after creation Admin gets the mobile number and password with Copy and Share buttons and a pre-filled message to send to the delivery boy. As with customers, passwords are set and changed only by Admin
 
 - Assign or reassign customers to a delivery boy
+- While there is exactly one active delivery boy, every customer without one (or assigned to a deactivated or deleted delivery boy) is assigned to that delivery boy automatically and stays so until Admin changes it. With several active delivery boys, Admin assigns each customer
+- The Admin app builds the delivery lists for the last 7 days, today included, whenever Admin logs in or opens the app, so the delivery boy's list exists without Admin opening Delivery tracking
 
 - View each delivery boy's daily performance: assigned vs. completed deliveries, remarks raised, punctuality
 

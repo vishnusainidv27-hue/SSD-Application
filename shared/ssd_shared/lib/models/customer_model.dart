@@ -93,6 +93,28 @@ class CustomerModel {
         shift: shift,
       );
 
+  /// This customer with [deliveryBoyId] as the assigned delivery boy (null
+  /// for none). Separate from [copyWith], where a null argument means "keep".
+  CustomerModel withDeliveryBoy(String? deliveryBoyId) => CustomerModel(
+        id: id,
+        name: name,
+        mobile: mobile,
+        alternateMobile: alternateMobile,
+        societyName: societyName,
+        blockName: blockName,
+        floor: floor,
+        flatNumber: flatNumber,
+        landmark: landmark,
+        finalAddress: finalAddress,
+        latitude: latitude,
+        longitude: longitude,
+        assignedDeliveryBoyId: deliveryBoyId,
+        milkTypes: milkTypes,
+        active: active,
+        createdAt: createdAt,
+        shift: shift,
+      );
+
   /// Builds the readable "Final Address" from the structured fields, e.g.
   /// "Flat 402, Floor 4, Block C, Green Valley Society, Near City Hospital".
   /// Blank fields are skipped.

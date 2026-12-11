@@ -213,10 +213,10 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           if (societies.isNotEmpty)
             PopupMenuButton<String?>(
               tooltip: 'Filter by society',
-              onSelected: (value) => setState(() => _society = value),
+              onSelected: (value) => setState(() => _society = (value == null || value.isEmpty) ? null : value),
               itemBuilder: (_) => [
                 const PopupMenuItem<String?>(
-                    value: null, child: Text('All societies')),
+                    value: '', child: Text('All societies')),
                 for (final s in societies)
                   PopupMenuItem<String?>(value: s, child: Text(s)),
               ],

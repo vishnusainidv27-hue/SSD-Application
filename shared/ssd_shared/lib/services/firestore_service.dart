@@ -614,6 +614,17 @@ class FirestoreService {
     });
   }
 
+  /// The delivery boy customers go to by default: the only active delivery
+  /// boy, when there is exactly one. Null when there are none or several (then
+  /// Admin picks one per customer on Add/Edit customer).
+  Future<String?> defaultDeliveryBoyId() async {
+    final active = [
+      for (final b in await watchDeliveryBoys().first)
+        if (b.active) b.id,
+    ];
+    return active.length == 1 ? active.single : null;
+  }
+
   // ------------------------------------------------ delivery boy daily list
 
   /// Live list of [deliveryBoyId]'s `deliveries` rows for one [date] — the

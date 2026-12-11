@@ -313,10 +313,10 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
           if (boys.isNotEmpty)
             PopupMenuButton<String?>(
               tooltip: 'Filter by delivery boy',
-              onSelected: (v) => setState(() => _deliveryBoyId = v),
+              onSelected: (v) => setState(() => _deliveryBoyId = (v == null || v.isEmpty) ? null : v),
               itemBuilder: (_) => [
                 const PopupMenuItem<String?>(
-                    value: null, child: Text('All delivery boys')),
+                    value: '', child: Text('All delivery boys')),
                 for (final b in boys)
                   PopupMenuItem<String?>(value: b.id, child: Text(b.name)),
               ],
@@ -333,10 +333,10 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
             const SizedBox(width: 8),
             PopupMenuButton<String?>(
               tooltip: 'Filter by society',
-              onSelected: (v) => setState(() => _society = v),
+              onSelected: (v) => setState(() => _society = (v == null || v.isEmpty) ? null : v),
               itemBuilder: (_) => [
                 const PopupMenuItem<String?>(
-                    value: null, child: Text('All societies')),
+                    value: '', child: Text('All societies')),
                 for (final s in societies)
                   PopupMenuItem<String?>(value: s, child: Text(s)),
               ],
