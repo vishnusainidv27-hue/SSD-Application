@@ -864,8 +864,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                           decoration: const InputDecoration(
                             labelText: 'Assigned delivery boy',
                             helperText:
-                                'While there is only one active delivery boy, '
-                                'every customer is assigned to them',
+                                'Set automatically while there is one delivery boy',
                             prefixIcon: Icon(Icons.two_wheeler_outlined),
                             border: OutlineInputBorder(),
                           ),

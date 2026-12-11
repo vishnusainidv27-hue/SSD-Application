@@ -1168,7 +1168,17 @@ Branch `fix/default-delivery-boy` (cut from `fix/all-filter-reset`).
   Delivery tracking or saving the customer with a past start date. Backfilled
   past days are **pending**, and bills count only delivered rows (the open
   "mark past days in bulk" decision from Phase 6 follow-ups still applies).
-- Needs on-device confirmation from the user.
+- ✅ **Checked on the Redmi by Claude Code over adb (11 Dec 2026)**, release
+  Admin APK installed over the existing app: one active delivery boy (Mohan
+  Chaudhary). After the Admin app opened, the Delivery Boy App showed
+  "0 of 37 delivered" for today, matching Admin tracking (37 entries,
+  66.5 L). Admin tracking for 9 Dec, which had been empty, now has 37
+  pending entries. Add customer preselects Mohan Chaudhary (not saved).
+  The helper text was shortened afterwards because it was cut off; that
+  wording is in the code but not in the installed APK.
+- **Noticed, not changed:** the Delivery Boy App's 7-day summary counts only
+  Completed / Missed / Skipped, so backfilled (pending) past days show 0
+  there. The delivery boy can't mark past days; Admin marks them.
 
 ## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
 
