@@ -131,11 +131,29 @@ class _AuthGateState extends State<_AuthGate> {
       _isAdmin = isAdmin;
       _checking = false;
     });
+    if (isAdmin) _buildRecentDeliveries();
+  }
+
+  /// Makes the delivery boys' lists for the last week (today included) as
+  /// soon as Admin is in, instead of only when Delivery tracking is opened,
+  /// and gives customers without a delivery boy the default one (see
+  /// [DeliveryPlanningService.generateRecentDeliveries]). Runs in the
+  /// background; a failure (e.g. offline) is retried on the next start or by
+  /// Refresh on Delivery tracking.
+  void _buildRecentDeliveries() {
+    DeliveryPlanningService(
+      firestoreService: FirestoreService(),
+      pricingService: PricingService(),
+    ).generateRecentDeliveries().catchError((Object e) {
+      debugPrint('Could not build recent deliveries: $e');
+      return 0;
+    });
   }
 
   Future<void> _handleLoginSuccess(String role) async {
     if (role == _adminRole) {
       setState(() => _isAdmin = true);
+      _buildRecentDeliveries();
       return;
     }
     await _authService.signOut();

@@ -109,9 +109,23 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
 
   bool get _isEdit => widget.customer != null;
 
+  /// A new customer starts with the default delivery boy (the only active
+  /// one) chosen, instead of Unassigned. Admin can still change it.
+  Future<void> _preselectDefaultDeliveryBoy() async {
+    try {
+      final boy = await widget.firestoreService.defaultDeliveryBoyId();
+      if (boy != null && mounted && _assignedDeliveryBoyId == null) {
+        setState(() => _assignedDeliveryBoyId = boy);
+      }
+    } catch (_) {
+      // Offline: stays Unassigned; saving still assigns the default.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (!_isEdit) _preselectDefaultDeliveryBoy();
     final c = widget.customer;
     if (c != null) {
       _nameController.text = c.name;
@@ -843,9 +857,15 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                                 null &&
                             !boys.any((b) => b.id == _assignedDeliveryBoyId);
                         return DropdownButtonFormField<String?>(
+                          // Rebuilt when the default is preselected after
+                          // the form opened (initialValue is read once).
+                          key: ValueKey(_assignedDeliveryBoyId),
                           initialValue: _assignedDeliveryBoyId,
                           decoration: const InputDecoration(
-                            labelText: 'Assigned delivery boy (optional)',
+                            labelText: 'Assigned delivery boy',
+                            helperText:
+                                'While there is only one active delivery boy, '
+                                'every customer is assigned to them',
                             prefixIcon: Icon(Icons.two_wheeler_outlined),
                             border: OutlineInputBorder(),
                           ),
@@ -889,9 +909,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         ),
                       ],
                       selected: {_shift},
-                      onSelectionChanged: enabled
-                          ? (s) => _changeShift(s.first)
-                          : null,
+                      onSelectionChanged:
+                          enabled ? (s) => _changeShift(s.first) : null,
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -923,11 +942,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                             for (final type in MilkType.values)
                               _milkSection(
                                   type, _shift, _gradesFor(type, prices)),
-                            for (final other in DeliverySlot.values.where(
-                                (s) =>
-                                    s != _shift &&
-                                    MilkType.values.any(
-                                        (t) => _subscribed[(t, s)]!))) ...[
+                            for (final other in DeliverySlot.values.where((s) =>
+                                s != _shift &&
+                                MilkType.values
+                                    .any((t) => _subscribed[(t, s)]!))) ...[
                               const Divider(height: 24),
                               Text(
                                 'Also delivered in the ${other.label}',

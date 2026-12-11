@@ -333,6 +333,9 @@ updates live on Admin's tracking screen.
   Idempotent — never overwrites an already-marked row. **Operational
   consequence: Admin must open the app at least once a day (or tap Refresh)
   for delivery boys to see that day's list.**
+  *(Updated 11 Dec 2026: the Admin app now builds the last 7 days on login /
+  app open, not only on Delivery tracking — see "every customer defaults to
+  the one delivery boy" below.)*
 - **Bug found and fixed during testing**: the customer form's "Assigned
   delivery boy" dropdown crashed when reopening any customer that already had
   one assigned, because `DropdownButtonFormField`'s `initialValue` had no
@@ -1121,6 +1124,51 @@ every day's milk. They also said **do not delete anything**.
   Those features still need explicit on-device confirmation.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
+
+## What's DONE — every customer defaults to the one delivery boy; lists built on Admin start (11 Dec 2026)
+
+Branch `fix/default-delivery-boy` (cut from `fix/all-filter-reset`).
+
+- **Problem:** the Delivery Boy App showed nothing for today, and nothing on
+  some past days in its 7-day summary. The user wants every delivery to go to
+  their one driver until they change it.
+- **Causes (from the code; there's no data access from the dev machine):**
+  - Rows are made only for customers with an `assignedDeliveryBoyId`. The
+    Add/Edit customer field was "(optional)" and started as Unassigned, so
+    those customers never got rows. A customer still pointing at a
+    deactivated or deleted (recreated) delivery boy had rows under that old
+    id, which the current driver can't see.
+  - Rows were made only when Admin opened Delivery tracking, and only for the
+    date shown. A day Admin didn't open it has no rows at all.
+- **Fix:**
+  - **Default delivery boy** (`FirestoreService.defaultDeliveryBoyId`): the only
+    active delivery boy, when there is exactly one. With none or several,
+    nothing is automatic and Admin picks per customer as before.
+  - `DeliveryPlanningService.assignDefaultDeliveryBoy` runs at the start of
+    `generateDeliveries` and `refreshCustomer`. A customer with no delivery
+    boy, or one who is not an active delivery boy, is given the default one,
+    **saved on the customer** (so it stays until Admin changes it, and the
+    Firestore rules let the driver open that customer). Their unmarked rows
+    since the subscription start follow (`refreshCustomer`), and the last 7
+    days are filled in. Delivered / not-delivered rows keep their old boy.
+  - **The Admin app builds the last 7 days' lists (today included) as soon as
+    Admin logs in or the app opens with a saved session**
+    (`generateRecentDeliveries`, in the background). Opening Delivery tracking
+    is no longer needed for today's list, and a missed day is filled in.
+    For all customers it now reads the existing rows in one date-range query
+    instead of one read per row.
+  - Add customer preselects the default boy; the field is no longer labelled
+    optional. While there's one active boy, choosing Unassigned is overridden
+    on save.
+- Tests: `shared/ssd_shared/test/default_delivery_boy_test.dart` (5). 127
+  shared and 16 Admin tests pass; all packages analyze clean.
+- **Still true:** the Admin app has to be opened at least once on a day (or in
+  the following week) for that day's rows to exist; there's no server job on
+  Spark. Days more than 7 back are filled only by opening that date on
+  Delivery tracking or saving the customer with a past start date. Backfilled
+  past days are **pending**, and bills count only delivered rows (the open
+  "mark past days in bulk" decision from Phase 6 follow-ups still applies).
+- Needs on-device confirmation from the user.
 
 ## What's DONE — Admin edits anything on any day, with notifications (3 Dec 2026)
 
