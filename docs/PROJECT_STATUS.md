@@ -967,6 +967,20 @@ every day's milk. They also said **do not delete anything**.
   Deactivating a *delivery boy* doesn't move his customers' rows; reassign the
   customers on Add/Edit and their rows follow.
 
+## Release status, 14 Dec 2026 (version 1.0.0+4 built, upload pending)
+
+- Public Play pages checked 14 Dec: SSD Farm and SSD Farm Delivery are live
+  (serving 1.0.0 (3)); SSD Farm Admin's page is 404, so it is not public
+  (still in review, rejected or paused: check Play Console → Publishing
+  overview / Policy status). Play Console itself could not be opened (Chrome
+  extension not connected).
+- Nothing after 2 Dec had been uploaded. `develop` was merged into `main`
+  and all three apps raised to `1.0.0+4`; release `.aab`s built from `main`
+  with the upload keystores (`build/app/outputs/bundle/release/app-release.aab`
+  in each app folder).
+- **User-only:** for each app, Play Console → Production → Create new release
+  → upload the `.aab` → release notes → Review → Send for review.
+
 ## Release status, 2 Dec 2026 (version 1.0.0+3)
 
 - All three apps are at `1.0.0+3` (version code 2 had already been uploaded
