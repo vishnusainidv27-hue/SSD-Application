@@ -978,8 +978,14 @@ every day's milk. They also said **do not delete anything**.
   and all three apps raised to `1.0.0+4`; release `.aab`s built from `main`
   with the upload keystores (`build/app/outputs/bundle/release/app-release.aab`
   in each app folder).
-- **User-only:** for each app, Play Console → Production → Create new release
-  → upload the `.aab` → release notes → Review → Send for review.
+- **Sent for review 14 Dec 2026, all three apps, Production `1.0.0 (4)`.**
+  The user dragged each `.aab` into Play Console (the browser tool can't
+  upload files over 10 MB); Claude Code wrote the release notes, saved and
+  sent each release. Admin's send restarted the review that had been running
+  since 10 Dec (user's decision).
+- Admin's 9 Dec rejection was "Login credentials are incorrect" (App content
+  → Sign in details). The user must keep a working Admin login there, or
+  Google rejects it again.
 
 ## Release status, 2 Dec 2026 (version 1.0.0+3)
 
