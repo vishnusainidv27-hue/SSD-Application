@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ssd_shared/ssd_shared.dart';
+import '../utils/auth_error_message.dart';
 
 import '../widgets/credentials_share_dialog.dart';
 import 'map_picker_screen.dart';
@@ -108,9 +109,23 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
 
   bool get _isEdit => widget.customer != null;
 
+  /// A new customer starts with the default delivery boy (the only active
+  /// one) chosen, instead of Unassigned. Admin can still change it.
+  Future<void> _preselectDefaultDeliveryBoy() async {
+    try {
+      final boy = await widget.firestoreService.defaultDeliveryBoyId();
+      if (boy != null && mounted && _assignedDeliveryBoyId == null) {
+        setState(() => _assignedDeliveryBoyId = boy);
+      }
+    } catch (_) {
+      // Offline: stays Unassigned; saving still assigns the default.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (!_isEdit) _preselectDefaultDeliveryBoy();
     final c = widget.customer;
     if (c != null) {
       _nameController.text = c.name;
@@ -364,7 +379,24 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
       if (_isEdit) {
         await widget.firestoreService.updateCustomer(customer, subscriptions);
       } else {
-        await widget.firestoreService.createCustomer(customer, subscriptions);
+        try {
+          await widget.firestoreService.createCustomer(customer, subscriptions);
+        } catch (_) {
+          // Don't leave a login without a customer profile behind: it could
+          // sign in to an empty profile, is missing from the Customers list,
+          // and blocks adding this number again. Remove it so a retry starts
+          // clean.
+          try {
+            await widget.authService.deleteUserAccount(
+              mobile: mobile,
+              password: passwordToShare!,
+              deleteProfile: widget.firestoreService.deleteUserProfile,
+            );
+            _createdUid = null;
+            _createdPassword = null;
+          } catch (_) {}
+          rethrow;
+        }
       }
 
       // Update the delivery list straight away: rows already made for today
@@ -416,7 +448,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     } on FirebaseException catch (e) {
       final retryHint = _createdUid != null
           ? ' The login was already created — tap Save again to finish.'
-          : '';
+          : (_isEdit ? '' : ' Nothing was saved — tap Save to try again.');
       _fail((e.code == 'permission-denied'
               ? 'Permission denied. Check Firestore rules.'
               : 'Could not save the customer (${e.code}).') +
@@ -480,20 +512,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
     });
   }
 
-  String _messageForAuthError(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'email-already-in-use':
-        return 'A login for this mobile number already exists.';
-      case 'weak-password':
-        return 'Password is too weak. Use at least $_minPasswordLength characters.';
-      case 'network-request-failed':
-        return 'No internet connection. Please try again.';
-      case 'operation-not-allowed':
-        return 'Email/password sign-in is not enabled in Firebase Auth.';
-      default:
-        return 'Could not create the login (${e.code}).';
-    }
-  }
+  String _messageForAuthError(FirebaseAuthException e) =>
+      createLoginErrorMessage(e, minPassword: _minPasswordLength);
 
   String _milkLabel(MilkType t) =>
       t == MilkType.cow ? 'Cow milk' : 'Buffalo milk';
@@ -837,9 +857,14 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                                 null &&
                             !boys.any((b) => b.id == _assignedDeliveryBoyId);
                         return DropdownButtonFormField<String?>(
+                          // Rebuilt when the default is preselected after
+                          // the form opened (initialValue is read once).
+                          key: ValueKey(_assignedDeliveryBoyId),
                           initialValue: _assignedDeliveryBoyId,
                           decoration: const InputDecoration(
-                            labelText: 'Assigned delivery boy (optional)',
+                            labelText: 'Assigned delivery boy',
+                            helperText:
+                                'Set automatically while there is one delivery boy',
                             prefixIcon: Icon(Icons.two_wheeler_outlined),
                             border: OutlineInputBorder(),
                           ),
@@ -883,9 +908,8 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                         ),
                       ],
                       selected: {_shift},
-                      onSelectionChanged: enabled
-                          ? (s) => _changeShift(s.first)
-                          : null,
+                      onSelectionChanged:
+                          enabled ? (s) => _changeShift(s.first) : null,
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -917,11 +941,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                             for (final type in MilkType.values)
                               _milkSection(
                                   type, _shift, _gradesFor(type, prices)),
-                            for (final other in DeliverySlot.values.where(
-                                (s) =>
-                                    s != _shift &&
-                                    MilkType.values.any(
-                                        (t) => _subscribed[(t, s)]!))) ...[
+                            for (final other in DeliverySlot.values.where((s) =>
+                                s != _shift &&
+                                MilkType.values
+                                    .any((t) => _subscribed[(t, s)]!))) ...[
                               const Divider(height: 24),
                               Text(
                                 'Also delivered in the ${other.label}',

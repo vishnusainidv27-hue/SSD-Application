@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ssd_shared/ssd_shared.dart';
+import '../utils/auth_error_message.dart';
 
 import '../widgets/credentials_share_dialog.dart';
 
@@ -148,20 +149,8 @@ class _CreateLoginScreenState extends State<CreateLoginScreen> {
     });
   }
 
-  String _messageForAuthError(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'email-already-in-use':
-        return 'A login for this mobile number already exists.';
-      case 'weak-password':
-        return 'Password is too weak. Use at least $_minPasswordLength characters.';
-      case 'network-request-failed':
-        return 'No internet connection. Please try again.';
-      case 'operation-not-allowed':
-        return 'Email/password sign-in is not enabled in Firebase Auth.';
-      default:
-        return 'Could not create the login (${e.code}).';
-    }
-  }
+  String _messageForAuthError(FirebaseAuthException e) =>
+      createLoginErrorMessage(e, minPassword: _minPasswordLength);
 
   @override
   Widget build(BuildContext context) {

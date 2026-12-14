@@ -57,36 +57,70 @@ class UserManagementScreen extends StatelessWidget {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final users = snapshot.data!;
-          if (users.isEmpty) {
+          final all = snapshot.data!;
+          if (all.isEmpty) {
             return const EmptyState(
               icon: Icons.people_outline,
               message: 'No logins yet.',
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.only(bottom: 24),
-            itemCount: users.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final user = users[i];
-              final isSelf = user.id == selfId;
-              return ListTile(
-                leading: CircleAvatar(
-                  child: Text(user.name.isEmpty
-                      ? '?'
-                      : user.name.characters.first.toUpperCase()),
-                ),
-                title: Text(user.name.isEmpty ? '(no name)' : user.name),
-                subtitle: Text('${user.mobile} · ${roleLabel(user.role)}'
-                    '${isSelf ? ' · you' : ''}'),
-                trailing: isSelf
-                    ? null
-                    : IconButton(
-                        tooltip: 'Delete login',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _delete(context, user),
-                      ),
+          return StreamBuilder<List<CustomerModel>>(
+            stream: firestoreService.watchCustomers(),
+            builder: (context, custSnap) {
+              final customerIds = custSnap.hasData
+                  ? {for (final c in custSnap.data!) c.id}
+                  : null;
+              // A customer login with no customer profile (an interrupted
+              // create, or a half-finished delete) can sign in but shows an
+              // empty profile and is missing from the Customers list. Flag it
+              // and list it first so Admin can delete it and start again.
+              bool broken(UserAccountModel u) =>
+                  customerIds != null &&
+                  u.role == 'customer' &&
+                  !customerIds.contains(u.id);
+              final users = [
+                ...all.where(broken),
+                ...all.where((u) => !broken(u)),
+              ];
+              return ListView.separated(
+                padding: const EdgeInsets.only(bottom: 24),
+                itemCount: users.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final user = users[i];
+                  final isSelf = user.id == selfId;
+                  final isBroken = broken(user);
+                  final error = Theme.of(context).colorScheme.error;
+                  return ListTile(
+                    leading: CircleAvatar(
+                      child: Text(user.name.isEmpty
+                          ? '?'
+                          : user.name.characters.first.toUpperCase()),
+                    ),
+                    title: Text(user.name.isEmpty ? '(no name)' : user.name),
+                    subtitle: Text.rich(TextSpan(children: [
+                      TextSpan(
+                          text: '${user.mobile} · ${roleLabel(user.role)}'
+                              '${isSelf ? ' · you' : ''}'),
+                      if (isBroken)
+                        TextSpan(
+                          text: '\nNo customer profile — delete this login '
+                              'and add the customer again',
+                          style: TextStyle(
+                              color: error, fontWeight: FontWeight.w600),
+                        ),
+                    ])),
+                    isThreeLine: isBroken,
+                    trailing: isSelf
+                        ? null
+                        : IconButton(
+                            tooltip: 'Delete login',
+                            icon: Icon(Icons.delete_outline,
+                                color: isBroken ? error : null),
+                            onPressed: () => _delete(context, user),
+                          ),
+                  );
+                },
               );
             },
           );
