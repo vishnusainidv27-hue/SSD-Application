@@ -738,6 +738,16 @@ class FirestoreService {
         .set(delivery.toMap(markStatus: true));
   }
 
+  /// Undoes a delivery boy's mark: the row goes back to `pending` (buttons
+  /// show again), its remark and `markedAt` are cleared. Merged, so every
+  /// other field on the row (grade, adminEdited, ...) is kept.
+  Future<void> unmarkDelivery(DeliveryModel delivery) =>
+      _db.collection(_deliveries).doc(delivery.id).set({
+        'status': DeliveryStatus.pending.name,
+        'remark': null,
+        'markedAt': FieldValue.delete(),
+      }, SetOptions(merge: true));
+
   // -------------------------------------------------------------- payments
 
   /// Live payment history for one customer, newest first — Customer App's

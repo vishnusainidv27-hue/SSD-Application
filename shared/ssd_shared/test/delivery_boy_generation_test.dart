@@ -114,4 +114,36 @@ void main() {
             .status,
         DeliveryStatus.delivered);
   });
+
+  test('a mistaken mark can be changed and undone back to pending', () async {
+    await addCustomer('c1');
+    await planning.generateTodayForDeliveryBoy('boy1', today: today);
+    var r = (await firestoreService.getDeliveriesForDate('boy1', today)).single;
+    DeliveryModel mark(DeliveryStatus s, [String? remark]) => DeliveryModel(
+          customerId: 'c1',
+          date: today,
+          milkType: MilkType.cow,
+          quantityLitres: 2,
+          rateApplied: 60,
+          status: s,
+          remark: remark,
+          deliveryBoyId: 'boy1',
+          timeSlot: r.timeSlot,
+        );
+
+    await firestoreService.markDelivery(mark(DeliveryStatus.delivered));
+    await firestoreService
+        .markDelivery(mark(DeliveryStatus.notDelivered, 'Gate locked'));
+    r = (await firestoreService.getDeliveriesForDate('boy1', today)).single;
+    expect(r.status, DeliveryStatus.notDelivered);
+    expect(r.remark, 'Gate locked');
+
+    await firestoreService.unmarkDelivery(r);
+    r = (await firestoreService.getDeliveriesForDate('boy1', today)).single;
+    expect(r.status, DeliveryStatus.pending);
+    expect(r.remark, isNull);
+    expect(r.markedAt, isNull);
+    expect(r.quantityLitres, 2);
+    expect(r.deliveryBoyId, 'boy1');
+  });
 }
