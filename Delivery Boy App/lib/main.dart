@@ -17,6 +17,8 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform);
+    // Test builds only (--dart-define=SSD_EMULATOR_HOST=...): local emulator.
+    await useEmulatorIfRequested();
     // Requirements §6.5 (offline support): Cloud Firestore already persists
     // its cache to disk by default on Android/iOS, so marks made with no
     // signal are queued and sync automatically once connectivity returns.

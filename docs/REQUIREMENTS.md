@@ -425,7 +425,13 @@ This directly implements the requested rule that any change must ask whether it 
 
 - Each entry shows: customer name, flat/floor/block, milk type, quantity, and a map/navigate button using the saved landmark/pin location
 
-- List automatically reflects Admin-approved skip/quantity changes for that date — the delivery boy always sees the final, correct quantity
+- A Call button on each entry opens the phone's dialer with the customer's number (asks which one if an alternate number is saved; says so if none is saved)
+
+- List automatically reflects Admin-approved skip/quantity changes for that date — the delivery boy always sees the final, correct quantity. The list is live: a change shows on the delivery boy's phone straight away, without reopening the app
+
+- The day's list is ready from 12 AM: the Delivery Boy App builds it itself when it opens, when it comes back to the front, and at midnight while open, so it does not depend on Admin opening the Admin app (Spark has no scheduled jobs)
+
+- A skipped day (by the customer's approved request or by Admin) and a row already marked Not delivered stay on the list, with a highlighted note (gold "No milk today. Do not deliver." / red "Not delivered today" with the reason) and no buttons; the header counts skipped rows separately
 
 - Search/filter the day's list by society or customer name
 

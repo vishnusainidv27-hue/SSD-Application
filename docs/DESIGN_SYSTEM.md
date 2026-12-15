@@ -28,7 +28,11 @@ mapping throughout, via `Theme.of(context).colorScheme`:
 
 - `tertiary` (green) → delivered / approved / paid / on track
 - `error` (Material's red, derived from the seed) → not delivered / rejected / overdue
-- `outline` (neutral gray) → skipped / inactive / not applicable
+- `outline` (neutral gray) → skipped / inactive / not applicable. One
+  exception: on the Delivery Boy App's daily list a skipped row is shown in
+  `AppTheme.brandGold` (gold border, tint and a "No milk today. Do not
+  deliver." note), because there it is an instruction the delivery boy must
+  not miss, not background information
 - `primary` (navy) → pending / in progress
 
 Don't hardcode a status color — use the scheme role above so a future palette

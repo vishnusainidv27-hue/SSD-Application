@@ -140,6 +140,12 @@ Companion docs in this same `docs/` folder:
 
 ---
 
+- **Testing against the local Firebase emulators from the phone (15 Dec
+  2026):** `adb reverse` opens but never reaches the PC here, and the
+  emulators by default listen on 127.0.0.1 only. Fix: `host: "::"` in
+  `firebase.json` (all addresses) and point the app at the PC's Wi-Fi IP
+  (`SSD_EMULATOR_HOST=192.168.1.4`). See `firebase/emulator/README.md`.
+
 ## What's DONE — Phase 1 (Foundation & Login) ✅ tested end-to-end on a real phone
 
 - Firebase project `ssd-farm` created (Spark plan); Authentication
@@ -1144,6 +1150,81 @@ every day's milk. They also said **do not delete anything**.
   Those features still need explicit on-device confirmation.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
+
+## What's DONE — Delivery Boy App builds its own day at 12 AM; live list; skip notes (15 Dec 2026)
+
+Branch `fix/delivery-boy-live-day`. Asked for: the fixed milk (quantity) must
+be on the delivery boy's list for each day from 12 AM; changes must show on his
+phone at once; a skipped / cancelled / not-delivered delivery must still show,
+with no buttons and a highlighted note.
+
+- **Why it was missing before:** the day's rows were only created by the
+  Admin app (on login/open, Delivery tracking, or saving a customer). If Admin
+  didn't open the app after midnight, the driver had no rows for the day.
+- **`DeliveryPlanningService.generateTodayForDeliveryBoy(boyId)`** (shared):
+  creates the boy's missing rows for today from his own customers
+  (`FirestoreService.getCustomersForDeliveryBoy`), their subscriptions and
+  requests (`getExceptions`, a server read, not a possibly-stale listener) and
+  prices. Existing rows are never touched (a row under another boy counts as
+  existing, via permission-denied). The row-planning code is shared with
+  `generateDeliveries` (`_plannedRows`, `_createAll`). 3 new tests
+  (`delivery_boy_generation_test.dart`): own active customers only, approved
+  skip → skipped 0 L row, a marked row is never overwritten.
+- **Delivery Boy App `DailyDeliveryListScreen`:** builds the day on open, on
+  coming back to the front (if the date changed or the last build is over 15
+  min old) and by a timer just after 12 AM, and then switches the list to the
+  new date (before, a list left open overnight kept showing yesterday).
+  Customers are now a live listener (`watchCustomersForDeliveryBoy`) joined to
+  the live rows, instead of one `get()` per row on every change, so updates
+  show at once without the loading spinner.
+- **Skipped / not delivered:** no buttons. Skipped: gold border and tint, "no
+  milk" in place of the litres, and a note "No milk today. Do not deliver.".
+  Not delivered: red note with the reason. Delivered: green chip only (the
+  old "Change to Delivered" button is gone). The header shows "N skipped, no
+  milk". **A driver can no longer undo his own Not delivered mark**; Admin
+  corrects it from Delivery tracking or the customer's calendar.
+- **Firestore rules — deployed to `ssd-farm` on 15 Dec 2026 with the
+  user's OK:** delivery boys may read `subscriptions` and
+  `deliveryExceptions` (any customer's: accepted, low-stakes — milk type,
+  quantity, dates); may `get` a delivery row that doesn't exist yet; may list
+  customers filtered on their own `assignedDeliveryBoyId`; and may **update**
+  only rows already under their own id (before, any row), so building the day
+  can't overwrite a co-worker's row. Old app versions keep working with these
+  rules (the Play 1.0.0 (4) apps are unaffected).
+- **Tested on the real phone against a separate local test database**
+  (Firebase emulators, `firebase/emulator/` — the live data was never
+  touched): a separate "SSD Delivery TEST" app logged in as a test driver
+  with no rows for the day; the app built today's list itself (A 2 L, B
+  skipped with the gold note, C 1.5 L; inactive and other-driver customers
+  hidden; rows priced 60/70). Tapping Delivered worked; a Not delivered mark
+  and a new customer written from outside appeared live within seconds. The
+  10 rule checks in `seed_and_check.py` pass (own customers only, no overwrite
+  of another driver's row, …). Not device-tested: the switch at 12 AM itself
+  (code path = the same build, then a new date). Fixed during the test: the
+  skipped card's see-through tint looked grey; now a solid light gold.
+- **Test tooling added:** `useEmulatorIfRequested()` in all three apps
+  (only with `--dart-define=SSD_EMULATOR_HOST=…`; release builds unchanged);
+  debug-only cleartext in each app's `src/debug` manifest; Delivery Boy App
+  `ssdTest` gradle flag → separate `com.ssdfarm.delivery.test` app ("SSD
+  Delivery TEST") with a debug-only `google-services.json` entry for it;
+  emulator ports in `firebase.json`.
+- **Call customer button** on each delivery card (next to Navigate): opens
+  the dialer with the number filled in (`tel:`, no call permission needed);
+  with an alternate number, a sheet asks which one; with none, a message says
+  so. `DIAL tel:` added to the manifest `<queries>`. **Tested on the phone**
+  (test app + local test database): one number → dialer opened with it
+  prefilled; two numbers → picker, the alternate reached the dialer; none →
+  the message. Nothing was actually called. The phone has two dialer apps, so
+  Android asks which one (phone setting, not the app).
+- **Delivery list scrolls as one list** (header, search and slot filters
+  scroll away with the cards): in landscape the pinned header left almost no
+  room for the cards. The number picker also scrolls now (it overflowed in
+  landscape).
+- **Left open:** if the phone is off/closed all night, the list is built the
+  moment the driver opens the app (a closed app can't run at 12 AM without a
+  server). A customer's *pending* (not yet approved) skip request does not
+  show to the driver — milk still goes until Admin approves (Requirements
+  §5.5). Ships with the next Play update (1.0.0 (5)); 1.0.0 (4) is in review.
 
 ## What's DONE — every customer defaults to the one delivery boy; lists built on Admin start (11 Dec 2026)
 
