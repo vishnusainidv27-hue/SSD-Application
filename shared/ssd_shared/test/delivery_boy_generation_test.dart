@@ -146,4 +146,32 @@ void main() {
     expect(r.quantityLitres, 2);
     expect(r.deliveryBoyId, 'boy1');
   });
+
+  test(
+      "final list for a day: existing rows win, the plan fills the rest, "
+      "nothing is written", () async {
+    await addCustomer('c1', litres: 2);
+    await addCustomer('c2', litres: 1.5);
+    await addCustomer('c3', boyId: 'boy2');
+    final tomorrow = today.add(const Duration(days: 1));
+    // Admin already changed c1's row for tomorrow to 3 L.
+    await db
+        .collection('deliveries')
+        .doc(DeliveryModel.idFor('c1', tomorrow, MilkType.cow))
+        .set(DeliveryModel(
+          customerId: 'c1',
+          date: tomorrow,
+          milkType: MilkType.cow,
+          quantityLitres: 3,
+          rateApplied: 60,
+          status: DeliveryStatus.pending,
+          deliveryBoyId: 'boy1',
+        ).toMap());
+
+    final list = await planning.finalDayForDeliveryBoy('boy1', day: tomorrow);
+
+    expect({for (final d in list) d.customerId: d.quantityLitres},
+        {'c1': 3.0, 'c2': 1.5});
+    expect((await db.collection('deliveries').get()).docs, hasLength(1));
+  });
 }

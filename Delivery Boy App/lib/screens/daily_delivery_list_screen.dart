@@ -6,6 +6,7 @@ import 'package:ssd_shared/ssd_shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/delivery_list_entry.dart';
+import 'bottle_packing_screen.dart';
 import 'delivery_summary_screen.dart';
 import 'not_delivered_dialog.dart';
 
@@ -501,6 +502,64 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
     );
   }
 
+  /// The menu drawer: today's list (this screen), summary, bottle packing,
+  /// log out.
+  Widget _menu(BuildContext context) {
+    void open(Widget screen) {
+      Navigator.of(context).pop(); // close the drawer
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => screen));
+    }
+
+    final theme = Theme.of(context);
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child:
+                  Text('SSD Farm Delivery', style: theme.textTheme.titleLarge),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.local_shipping_outlined),
+              title: const Text('Today\'s deliveries'),
+              selected: true,
+              onTap: () => Navigator.of(context).pop(),
+            ),
+            ListTile(
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('Bottle packing'),
+              subtitle: const Text('Milk and bottles for the day'),
+              onTap: () => open(BottlePackingScreen(
+                deliveryBoyId: widget.deliveryBoyId,
+                firestoreService: widget.firestoreService,
+              )),
+            ),
+            ListTile(
+              leading: const Icon(Icons.summarize_outlined),
+              title: const Text('Summary'),
+              onTap: () => open(DeliverySummaryScreen(
+                deliveryBoyId: widget.deliveryBoyId,
+                firestoreService: widget.firestoreService,
+              )),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Log out'),
+              onTap: () {
+                Navigator.of(context).pop();
+                widget.onSignOut();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -510,24 +569,10 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
           NotificationCentre(
               userId: widget.deliveryBoyId,
               firestoreService: widget.firestoreService),
-          IconButton(
-            tooltip: 'Summary',
-            icon: const Icon(Icons.summarize_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => DeliverySummaryScreen(
-                deliveryBoyId: widget.deliveryBoyId,
-                firestoreService: widget.firestoreService,
-              ),
-            )),
-          ),
           const AdPrivacyOptionsButton(),
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout),
-            onPressed: widget.onSignOut,
-          ),
         ],
       ),
+      drawer: _menu(context),
       body: StreamBuilder<List<CustomerModel>>(
         stream: _customers,
         builder: (context, customerSnap) {

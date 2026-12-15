@@ -462,6 +462,18 @@ This directly implements the requested rule that any change must ask whether it 
 
 - Local caching so the delivery boy can mark deliveries even with a weak signal in a basement/society with poor network; entries auto-sync once connectivity returns
 
+## 6.6 Bottle Packing (menu drawer)
+
+- The app has a menu drawer: Today's deliveries, **Bottle packing**, Summary, Log out
+- Bottle packing shows, for **Tomorrow** (default) or Today, from the final delivery list (rows already made, with Admin's changes, plus the plan with approved requests for customers without a row yet; skipped deliveries not counted):
+  - litres per milk (C = Cow, B = Buffalo), big orders by customer, and total milk
+  - bottles per milk: whole litres in 1 L bottles, the rest in 0.5 L bottles (rounded up)
+  - an order of 6 L or more goes in 6 L bottles, listed by customer name; any leftover in small bottles
+  - total 1 L, 0.5 L, all small bottles, and 6 L bottles
+- Slot-wise: **Morning** (default) or **Evening**; the two slots are never added together, since each is packed separately
+- Refresh and the Today / Tomorrow switch reload the latest list
+- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW MORNING … 6 L BOTTLES - 1")
+
 # 7. Cross-Cutting / Common Features
 
 - Firebase Authentication for all three apps, with role stored in each user's Firestore profile document to route them to the correct app experience/permissions

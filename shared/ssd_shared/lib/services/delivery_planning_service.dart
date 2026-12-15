@@ -231,6 +231,36 @@ class DeliveryPlanningService {
     return toCreate.length;
   }
 
+  /// [deliveryBoyId]'s final list for [day] without writing anything: the
+  /// rows already made for that day (with any mark or Admin correction),
+  /// plus what the plan says for customers who have no row yet (e.g.
+  /// tomorrow, before its rows are built at 12 AM). Skipped rows are
+  /// included, so callers decide what to count. Used by the Bottle packing
+  /// page.
+  Future<List<DeliveryModel>> finalDayForDeliveryBoy(String deliveryBoyId,
+      {required DateTime day}) async {
+    final date = PriceModel.dateOnly(day);
+    final existing = {
+      for (final d
+          in await firestoreService.getDeliveriesForDate(deliveryBoyId, date))
+        d.id: d,
+    };
+    final result = <String, DeliveryModel>{...existing};
+    final priceCache = <String, List<PriceModel>>{};
+    for (final c
+        in await firestoreService.getCustomersForDeliveryBoy(deliveryBoyId)) {
+      if (!c.active) continue;
+      final subscriptions = await firestoreService.getSubscriptions(c.id);
+      if (subscriptions.isEmpty) continue;
+      final exceptions = await firestoreService.getExceptions(c.id);
+      for (final row in await _plannedRows(
+          c, date, subscriptions, exceptions, priceCache)) {
+        result.putIfAbsent(row.id, () => row);
+      }
+    }
+    return result.values.toList();
+  }
+
   /// Whether a `deliveries` row exists. A row the caller may not read (a
   /// delivery boy looking at another boy's row) counts as existing.
   Future<bool> _rowExists(String id) async {
