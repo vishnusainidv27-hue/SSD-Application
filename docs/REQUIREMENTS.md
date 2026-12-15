@@ -425,6 +425,8 @@ This directly implements the requested rule that any change must ask whether it 
 
 - Each entry shows: customer name, flat/floor/block, milk type, quantity, and a map/navigate button using the saved landmark/pin location
 
+- A Call button on each entry opens the phone's dialer with the customer's number (asks which one if an alternate number is saved; says so if none is saved)
+
 - List automatically reflects Admin-approved skip/quantity changes for that date — the delivery boy always sees the final, correct quantity. The list is live: a change shows on the delivery boy's phone straight away, without reopening the app
 
 - The day's list is ready from 12 AM: the Delivery Boy App builds it itself when it opens, when it comes back to the front, and at midnight while open, so it does not depend on Admin opening the Admin app (Spark has no scheduled jobs)

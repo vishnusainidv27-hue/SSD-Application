@@ -102,10 +102,11 @@ def seed():
             "effectiveTo": None, "changedBy": admin,
             "changedByName": "Test Admin"})
 
-    def customer(cid, name, flat, milk, litres, boy_id, active=True):
+    def customer(cid, name, flat, milk, litres, boy_id, active=True,
+                 mobile="", alternate=""):
         put(f"customers/{cid}", {
-            "name": name, "mobile": "9000000011" if cid == cust_a else "",
-            "alternateMobile": "", "societyName": "Test Society",
+            "name": name, "mobile": mobile,
+            "alternateMobile": alternate, "societyName": "Test Society",
             "blockName": "A", "floor": "1", "flatNumber": flat,
             "landmark": "", "finalAddress": "", "latitude": None,
             "longitude": None, "assignedDeliveryBoyId": boy_id,
@@ -116,10 +117,13 @@ def seed():
             "startDate": day(datetime.date(2026, 1, 1)), "active": True,
             "timeSlot": "morning"})
 
-    customer(cust_a, "Test Customer A", "101", "cow", 2.0, boy)
+    # Phone numbers for the Call button: A one, B two (picker), C none.
+    customer(cust_a, "Test Customer A", "101", "cow", 2.0, boy,
+             mobile="9000000011")
     customer("testCustB", "Test Customer B (skips today)", "102", "buffalo",
-             1.0, boy)
-    customer("testCustC", "Test Customer C", "103", "cow", 1.5, boy)
+             1.0, boy, mobile="9000000012", alternate="9000000013")
+    customer("testCustC", "Test Customer C (no phone)", "103", "cow", 1.5,
+             boy)
     customer("testCustD", "Test Customer D (inactive)", "104", "cow", 1.0,
              boy, active=False)
     customer("testCustE", "Test Customer E (other driver)", "105", "cow",

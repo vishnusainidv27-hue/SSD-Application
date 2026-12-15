@@ -1209,6 +1209,11 @@ with no buttons and a highlighted note.
   `ssdTest` gradle flag → separate `com.ssdfarm.delivery.test` app ("SSD
   Delivery TEST") with a debug-only `google-services.json` entry for it;
   emulator ports in `firebase.json`.
+- **Call customer button** on each delivery card (next to Navigate): opens
+  the dialer with the number filled in (`tel:`, no call permission needed);
+  with an alternate number, a sheet asks which one; with none, a message says
+  so. `DIAL tel:` added to the manifest `<queries>`. Not yet device-tested
+  (the test install needed a tap on the phone).
 - **Left open:** if the phone is off/closed all night, the list is built the
   moment the driver opens the app (a closed app can't run at 12 AM without a
   server). A customer's *pending* (not yet approved) skip request does not

@@ -236,6 +236,50 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
     }
   }
 
+  /// Opens the phone's dialer with the customer's number filled in (the
+  /// delivery boy taps call there, so no call permission is needed). With an
+  /// alternate number too, asks which one.
+  Future<void> _call(CustomerModel customer) async {
+    final numbers = [
+      for (final n in [customer.mobile, customer.alternateMobile])
+        if (n.trim().isNotEmpty) n.trim(),
+    ];
+    if (numbers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No phone number saved for this customer.')));
+      return;
+    }
+    final number = numbers.length == 1
+        ? numbers.single
+        : await showModalBottomSheet<String>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    title: Text('Call ${customer.name}',
+                        style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                  for (final (i, n) in numbers.indexed)
+                    ListTile(
+                      leading: const Icon(Icons.call_outlined),
+                      title: Text(n),
+                      subtitle: Text(i == 0 ? 'Mobile' : 'Alternate number'),
+                      onTap: () => Navigator.of(context).pop(n),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (number == null || !mounted) return;
+    if (!await launchUrl(Uri(scheme: 'tel', path: number))) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the phone dialer.')));
+    }
+  }
+
   Future<void> _markDelivered(DeliveryListEntry e) async {
     setState(() => _busy.add(e.delivery.id));
     try {
@@ -331,6 +375,11 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Call customer',
+                  icon: const Icon(Icons.call_outlined),
+                  onPressed: () => _call(c),
                 ),
                 IconButton(
                   tooltip: 'Navigate',
