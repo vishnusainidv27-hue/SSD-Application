@@ -195,6 +195,17 @@ def check():
            put(f"deliveries/testCustX_{TODAY:%Y%m%d}_cow",
                {**row, "deliveryBoyId": boy, "status": "delivered"},
                token)[0], True)
+    # Undo a mistaken mark (the app's merge write: status/remark set,
+    # markedAt removed, every other field kept).
+    mask = "updateMask.fieldPaths=status&updateMask.fieldPaths=remark" \
+           "&updateMask.fieldPaths=markedAt"
+    undo = doc({"status": "pending", "remark": None})
+    expect("undo my own mark (back to pending)",
+           call("PATCH", f"{FS}/deliveries/testCustX_{TODAY:%Y%m%d}_cow?{mask}",
+                undo, token)[0], True)
+    expect("undo another driver's mark",
+           call("PATCH", f"{FS}/deliveries/testCustE_{TODAY:%Y%m%d}_cow?{mask}",
+                undo, token)[0], False)
     # Clean up the rule-check row so it doesn't show on the test list.
     call("DELETE", f"{FS}/deliveries/testCustX_{TODAY:%Y%m%d}_cow")
     failed = 0

@@ -281,19 +281,28 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
     }
   }
 
-  Future<void> _markDelivered(DeliveryListEntry e) async {
+  /// Saves [status] on [e]'s row: delivered / not delivered (a mark), or
+  /// pending (undo a mistaken mark).
+  Future<void> _setStatus(DeliveryListEntry e, DeliveryStatus status,
+      {String? remark}) async {
     setState(() => _busy.add(e.delivery.id));
     try {
-      await widget.firestoreService.markDelivery(DeliveryModel(
-        customerId: e.delivery.customerId,
-        date: e.delivery.date,
-        milkType: e.delivery.milkType,
-        quantityLitres: e.delivery.quantityLitres,
-        rateApplied: e.delivery.rateApplied,
-        status: DeliveryStatus.delivered,
-        deliveryBoyId: widget.deliveryBoyId,
-        timeSlot: e.delivery.timeSlot,
-      ));
+      if (status == DeliveryStatus.pending) {
+        await widget.firestoreService.unmarkDelivery(e.delivery);
+      } else {
+        await widget.firestoreService.markDelivery(DeliveryModel(
+          customerId: e.delivery.customerId,
+          date: e.delivery.date,
+          milkType: e.delivery.milkType,
+          grade: e.delivery.grade,
+          quantityLitres: e.delivery.quantityLitres,
+          rateApplied: e.delivery.rateApplied,
+          status: status,
+          remark: remark,
+          deliveryBoyId: widget.deliveryBoyId,
+          timeSlot: e.delivery.timeSlot,
+        ));
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -304,34 +313,79 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
     }
   }
 
+  Future<void> _markDelivered(DeliveryListEntry e) =>
+      _setStatus(e, DeliveryStatus.delivered);
+
   Future<void> _markNotDelivered(DeliveryListEntry e) async {
     final remark = await showDialog<String>(
       context: context,
       builder: (_) => const NotDeliveredDialog(),
     );
-    if (remark == null) return; // cancelled
-    setState(() => _busy.add(e.delivery.id));
-    try {
-      await widget.firestoreService.markDelivery(DeliveryModel(
-        customerId: e.delivery.customerId,
-        date: e.delivery.date,
-        milkType: e.delivery.milkType,
-        quantityLitres: e.delivery.quantityLitres,
-        rateApplied: e.delivery.rateApplied,
-        status: DeliveryStatus.notDelivered,
-        remark: remark,
-        deliveryBoyId: widget.deliveryBoyId,
-        timeSlot: e.delivery.timeSlot,
-      ));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not save. Try again.')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy.remove(e.delivery.id));
+    if (remark == null || !mounted) return; // cancelled
+    await _setStatus(e, DeliveryStatus.notDelivered, remark: remark);
+  }
+
+  /// Fixes a mistaken mark: switch to the other status, or back to "not
+  /// marked yet" so the Delivered / Not delivered buttons show again.
+  Future<void> _changeStatus(DeliveryListEntry e) async {
+    final current = e.delivery.status;
+    final choice = await showModalBottomSheet<DeliveryStatus>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text('Change status · ${e.customer.name}',
+                  style: Theme.of(ctx).textTheme.titleMedium),
+              subtitle: Text('Now: ${_statusLabel(current)}'),
+            ),
+            if (current != DeliveryStatus.delivered)
+              ListTile(
+                leading: const Icon(Icons.check_circle_outline),
+                title: const Text('Delivered'),
+                onTap: () => Navigator.pop(ctx, DeliveryStatus.delivered),
+              ),
+            if (current != DeliveryStatus.notDelivered)
+              ListTile(
+                leading: const Icon(Icons.block_outlined),
+                title: const Text('Not delivered'),
+                subtitle: const Text('You will be asked for the reason'),
+                onTap: () => Navigator.pop(ctx, DeliveryStatus.notDelivered),
+              ),
+            ListTile(
+              leading: const Icon(Icons.undo),
+              title: const Text('Undo: not marked yet'),
+              subtitle: const Text(
+                  'Shows the Delivered / Not delivered buttons again'),
+              onTap: () => Navigator.pop(ctx, DeliveryStatus.pending),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == DeliveryStatus.notDelivered) {
+      await _markNotDelivered(e);
+    } else {
+      await _setStatus(e, choice);
     }
   }
+
+  Widget _changeButton(DeliveryListEntry e, bool busy) => Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          onPressed: busy ? null : () => _changeStatus(e),
+          icon: busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Change'),
+        ),
+      );
 
   Widget _tile(DeliveryListEntry e) {
     final theme = Theme.of(context);
@@ -397,21 +451,25 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                 title: 'No milk today. Do not deliver.',
                 detail: 'This delivery is skipped for today.',
               )
-            else if (e.delivery.status == DeliveryStatus.notDelivered)
+            else if (e.delivery.status == DeliveryStatus.notDelivered) ...[
               _Note(
                 color: theme.colorScheme.error,
                 icon: Icons.block_outlined,
                 title: 'Not delivered today',
                 detail: e.delivery.remark,
-              )
-            else if (e.delivery.status == DeliveryStatus.delivered)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Chip(
-                  avatar: Icon(Icons.check_circle, size: 18, color: color),
-                  label: Text(_statusLabel(e.delivery.status)),
-                  backgroundColor: color.withValues(alpha: 0.15),
-                ),
+              ),
+              _changeButton(e, busy),
+            ] else if (e.delivery.status == DeliveryStatus.delivered)
+              Row(
+                children: [
+                  Chip(
+                    avatar: Icon(Icons.check_circle, size: 18, color: color),
+                    label: Text(_statusLabel(e.delivery.status)),
+                    backgroundColor: color.withValues(alpha: 0.15),
+                  ),
+                  const Spacer(),
+                  _changeButton(e, busy),
+                ],
               )
             else
               Row(
@@ -581,8 +639,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
   }
 }
 
-/// A highlighted note on a delivery card that has no buttons: a skipped day
-/// (no milk today) or a row already marked not delivered.
+/// A highlighted note on a delivery card instead of the mark buttons: a
+/// skipped day (no milk today) or a row already marked not delivered.
 class _Note extends StatelessWidget {
   const _Note({
     required this.color,

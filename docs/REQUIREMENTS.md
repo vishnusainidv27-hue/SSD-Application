@@ -432,6 +432,7 @@ This directly implements the requested rule that any change must ask whether it 
 - The day's list is ready from 12 AM: the Delivery Boy App builds it itself when it opens, when it comes back to the front, and at midnight while open, so it does not depend on Admin opening the Admin app (Spark has no scheduled jobs)
 
 - A skipped day (by the customer's approved request or by Admin) and a row already marked Not delivered stay on the list, with a highlighted note (gold "No milk today. Do not deliver." / red "Not delivered today" with the reason) and no buttons; the header counts skipped rows separately
+- A driver who marks a delivery by mistake taps **Change** on the card: switch Delivered ↔ Not delivered (with reason) or undo back to not marked yet (today's list only; Admin corrects past days)
 
 - Search/filter the day's list by society or customer name
 

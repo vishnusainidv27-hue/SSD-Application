@@ -1151,6 +1151,28 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Driver can change or undo a mark (15 Dec 2026)
+
+Branch `fix/delivery-boy-change-status`. The user reported a driver who
+marks a delivery by mistake had no way to fix it.
+- **Delivery Boy App:** a Delivered or Not delivered card now has a
+  **Change** button. It opens a sheet offering the other status (Not
+  delivered still asks for the reason) and **Undo: not marked yet**, which
+  puts the row back to pending so the Delivered / Not delivered buttons show
+  again. Skipped days still have no buttons (that is the customer's or
+  Admin's decision). Only today's list is shown, so only today can be
+  changed; Admin still corrects past days.
+- **Shared:** new `FirestoreService.unmarkDelivery` (merge write: status
+  pending, remark cleared, `markedAt` deleted, other fields kept). The
+  driver's mark now also keeps the row's price `grade` (it used to reset it
+  to the default when marking).
+- **Rules:** no change needed; the deployed update rule already lets a
+  driver change only his own rows. Emulator checks now 12/12 (added: undo
+  own mark allowed, undo another driver's mark denied).
+- **Tests:** shared 131 pass (1 new: mark, change, undo back to pending).
+- **Open:** on-phone test of the Change button with the TEST app (blocked
+  until the MIUI "Install via USB" prompt is tapped); ships with 1.0.0+5.
+
 ## What's DONE — Delivery Boy App builds its own day at 12 AM; live list; skip notes (15 Dec 2026)
 
 Branch `fix/delivery-boy-live-day`. Asked for: the fixed milk (quantity) must
@@ -1181,8 +1203,8 @@ with no buttons and a highlighted note.
   milk" in place of the litres, and a note "No milk today. Do not deliver.".
   Not delivered: red note with the reason. Delivered: green chip only (the
   old "Change to Delivered" button is gone). The header shows "N skipped, no
-  milk". **A driver can no longer undo his own Not delivered mark**; Admin
-  corrects it from Delivery tracking or the customer's calendar.
+  milk". (Superseded the same day: see "Driver can change or undo a mark"
+  below.)
 - **Firestore rules — deployed to `ssd-farm` on 15 Dec 2026 with the
   user's OK:** delivery boys may read `subscriptions` and
   `deliveryExceptions` (any customer's: accepted, low-stakes — milk type,
