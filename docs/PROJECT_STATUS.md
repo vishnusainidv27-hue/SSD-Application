@@ -1212,8 +1212,15 @@ with no buttons and a highlighted note.
 - **Call customer button** on each delivery card (next to Navigate): opens
   the dialer with the number filled in (`tel:`, no call permission needed);
   with an alternate number, a sheet asks which one; with none, a message says
-  so. `DIAL tel:` added to the manifest `<queries>`. Not yet device-tested
-  (the test install needed a tap on the phone).
+  so. `DIAL tel:` added to the manifest `<queries>`. **Tested on the phone**
+  (test app + local test database): one number → dialer opened with it
+  prefilled; two numbers → picker, the alternate reached the dialer; none →
+  the message. Nothing was actually called. The phone has two dialer apps, so
+  Android asks which one (phone setting, not the app).
+- **Delivery list scrolls as one list** (header, search and slot filters
+  scroll away with the cards): in landscape the pinned header left almost no
+  room for the cards. The number picker also scrolls now (it overflowed in
+  landscape).
 - **Left open:** if the phone is off/closed all night, the list is built the
   moment the driver opens the app (a closed app can't run at 12 AM without a
   server). A customer's *pending* (not yet approved) skip request does not

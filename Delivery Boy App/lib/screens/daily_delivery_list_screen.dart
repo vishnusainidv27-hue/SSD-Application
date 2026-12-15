@@ -254,8 +254,9 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
         : await showModalBottomSheet<String>(
             context: context,
             builder: (context) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              // Scrolls, so it fits in landscape too.
+              child: ListView(
+                shrinkWrap: true,
                 children: [
                   ListTile(
                     title: Text('Call ${customer.name}',
@@ -497,7 +498,10 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                   .length;
               final actionableTotal = all.length - skippedCount;
 
-              return Column(
+              // One scrolling list, header and filters included, so the cards
+              // still get the screen in landscape or with large text (pinned,
+              // the header left almost no room for the list).
+              return ListView(
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(AppSpacing.md,
@@ -539,43 +543,34 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                       ],
                     ]),
                   ),
-                  Expanded(
-                    child: all.isEmpty
-                        ? const EmptyState(
-                            icon: Icons.local_shipping_outlined,
-                            message:
-                                'No deliveries assigned for today. Ask Admin '
-                                'to check your assigned customers.',
-                          )
-                        : shown.isEmpty
-                            ? const EmptyState(
-                                icon: Icons.search_off, message: 'No matches.')
-                            : ListView(
-                                children: [
-                                  for (final society in grouped.keys) ...[
-                                    SectionHeader(society,
-                                        icon: Icons.apartment_outlined,
-                                        topGap: society == grouped.keys.first),
-                                    for (final block
-                                        in grouped[society]!.keys) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                            16, 4, 16, 0),
-                                        child: Text('Block $block',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelLarge
-                                                ?.copyWith(
-                                                    color: AppTheme.brandGold)),
-                                      ),
-                                      for (final e in grouped[society]![block]!)
-                                        _tile(e),
-                                    ],
-                                  ],
-                                  const SizedBox(height: 12),
-                                ],
-                              ),
-                  ),
+                  if (all.isEmpty)
+                    const EmptyState(
+                      icon: Icons.local_shipping_outlined,
+                      message: 'No deliveries assigned for today. Ask Admin '
+                          'to check your assigned customers.',
+                    )
+                  else if (shown.isEmpty)
+                    const EmptyState(
+                        icon: Icons.search_off, message: 'No matches.')
+                  else ...[
+                    for (final society in grouped.keys) ...[
+                      SectionHeader(society,
+                          icon: Icons.apartment_outlined,
+                          topGap: society == grouped.keys.first),
+                      for (final block in grouped[society]!.keys) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                          child: Text('Block $block',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(color: AppTheme.brandGold)),
+                        ),
+                        for (final e in grouped[society]![block]!) _tile(e),
+                      ],
+                    ],
+                    const SizedBox(height: 12),
+                  ],
                 ],
               );
             },
