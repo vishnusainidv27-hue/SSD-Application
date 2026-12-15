@@ -45,6 +45,7 @@ android {
         // Play Store application ID: permanent once the app is published.
         // (namespace above stays as the original Kotlin package; it's internal only.)
         applicationId = "com.ssdfarm.customer"
+        manifestPlaceholders["appLabel"] = "SSD Farm"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -70,6 +71,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Test builds against the local emulators (firebase/emulator/README.md):
+            // `--android-project-arg ssdTest=true` installs as a separate
+            // "SSD Customer TEST" app next to the real one, never replacing it.
+            if (project.hasProperty("ssdTest")) {
+                applicationIdSuffix = ".test"
+                manifestPlaceholders["appLabel"] = "SSD Customer TEST"
+            }
+        }
         release {
             // Keep rules for reflection-created classes (see proguard-rules.pro).
             proguardFiles(

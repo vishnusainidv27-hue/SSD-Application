@@ -1175,10 +1175,15 @@ needed one request per day.
   Reject answers every day of it.
 - **Firestore rules:** a customer may delete their own request while it is
   `pending` (cancel / edit); still never update or approve it. Emulator
-  checks 16/16. **Needs deploying to ssd-farm (user's OK).**
+  checks 16/16. **Deployed to `ssd-farm` on 15 Dec 2026 with the user's
+  OK.**
+- **Customer App test build:** `--android-project-arg ssdTest=true` on a
+  debug build installs a separate "SSD Customer TEST" app
+  (`com.ssdfarm.customer.test`, debug-only google-services.json), same as
+  the Delivery Boy App, so on-phone tests never replace the real app.
 - **Tests:** shared 136 (5 new), Customer 6, Admin 16 pass; all apps
   analyze clean.
-- **Open:** rules deploy; on-phone test (ships with 1.0.0+5).
+- **Open:** on-phone test (ships with 1.0.0+5).
 
 ## What's DONE — Driver can change or undo a mark (15 Dec 2026)
 
