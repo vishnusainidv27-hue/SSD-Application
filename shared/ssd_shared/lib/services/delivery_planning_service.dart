@@ -126,48 +126,21 @@ class DeliveryPlanningService {
           !day.isAfter(last);
           day =
               PriceModel.dateOnly(DateTime(day.year, day.month, day.day + 1))) {
-        final plan = plannedDeliveriesForDate(
-          subscriptions: subscriptions,
-          exceptions: exceptions,
-          date: day,
-        );
-        for (final item in plan) {
-          final id = DeliveryModel.idFor(c.id, day, item.milkType, item.slot);
+        for (final row in await _plannedRows(
+            c, day, subscriptions, exceptions, priceCache)) {
           // Already generated or already marked: leave it.
           if (existing != null) {
-            if (existing.contains(id)) continue;
-          } else if ((await _db.collection(_deliveries).doc(id).get()).exists) {
+            if (existing.contains(row.id)) continue;
+          } else if ((await _db.collection(_deliveries).doc(row.id).get())
+              .exists) {
             continue;
           }
-
-          final cacheKey = '${item.milkType.name}|${item.grade}';
-          final prices = priceCache[cacheKey] ??=
-              await pricingService.pricesFor(item.milkType, grade: item.grade);
-          final rate = PricingService.rateFor(prices, day)?.ratePerLitre ?? 0;
-
-          toCreate.add(DeliveryModel(
-            customerId: c.id,
-            date: day,
-            milkType: item.milkType,
-            grade: item.grade,
-            quantityLitres: item.skipped ? 0 : item.quantityLitres,
-            rateApplied: rate,
-            status:
-                item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending,
-            deliveryBoyId: c.assignedDeliveryBoyId,
-            timeSlot: item.slot,
-          ));
+          toCreate.add(row);
         }
       }
     }
 
-    for (var i = 0; i < toCreate.length; i += _batchSize) {
-      final batch = _db.batch();
-      for (final d in toCreate.skip(i).take(_batchSize)) {
-        batch.set(_db.collection(_deliveries).doc(d.id), d.toMap());
-      }
-      await batch.commit();
-    }
+    await _createAll(toCreate);
 
     // A customer just moved to the default delivery boy: their earlier
     // unmarked rows (still under the old boy, or flagged removed for having
@@ -183,6 +156,90 @@ class DeliveryPlanningService {
           today: now);
     }
     return toCreate.length;
+  }
+
+  /// The rows [customer]'s plan gives for [day] ([subscriptions] with
+  /// [exceptions] applied), each priced at the rate effective that day and
+  /// placed under the customer's delivery boy. A skipped line is a `skipped`
+  /// row with quantity 0, so it still shows on the list as "no milk today".
+  Future<List<DeliveryModel>> _plannedRows(
+    CustomerModel customer,
+    DateTime day,
+    List<SubscriptionModel> subscriptions,
+    List<DeliveryExceptionModel> exceptions,
+    Map<String, List<PriceModel>> priceCache,
+  ) async {
+    final rows = <DeliveryModel>[];
+    for (final item in plannedDeliveriesForDate(
+      subscriptions: subscriptions,
+      exceptions: exceptions,
+      date: day,
+    )) {
+      final cacheKey = '${item.milkType.name}|${item.grade}';
+      final prices = priceCache[cacheKey] ??=
+          await pricingService.pricesFor(item.milkType, grade: item.grade);
+      rows.add(DeliveryModel(
+        customerId: customer.id,
+        date: day,
+        milkType: item.milkType,
+        grade: item.grade,
+        quantityLitres: item.skipped ? 0 : item.quantityLitres,
+        rateApplied: PricingService.rateFor(prices, day)?.ratePerLitre ?? 0,
+        status: item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending,
+        deliveryBoyId: customer.assignedDeliveryBoyId,
+        timeSlot: item.slot,
+      ));
+    }
+    return rows;
+  }
+
+  Future<void> _createAll(List<DeliveryModel> rows) async {
+    for (var i = 0; i < rows.length; i += _batchSize) {
+      final batch = _db.batch();
+      for (final d in rows.skip(i).take(_batchSize)) {
+        batch.set(_db.collection(_deliveries).doc(d.id), d.toMap());
+      }
+      await batch.commit();
+    }
+  }
+
+  /// Creates [deliveryBoyId]'s missing rows for [today], from the Delivery Boy
+  /// App itself: run when it opens, comes back to the front, and at midnight.
+  /// So the day's list is there from 12 AM even if nobody opens the Admin app
+  /// (Spark has no scheduled jobs). Uses only what a delivery boy may read:
+  /// their own customers, those customers' subscriptions and requests, and
+  /// prices. Rows that already exist are never touched, so a mark or an Admin
+  /// correction is never overwritten; a row under another delivery boy can't
+  /// be read and is left alone too. Returns how many rows were created.
+  Future<int> generateTodayForDeliveryBoy(String deliveryBoyId,
+      {DateTime? today}) async {
+    final day = PriceModel.dateOnly(today ?? DateTime.now());
+    final priceCache = <String, List<PriceModel>>{};
+    final toCreate = <DeliveryModel>[];
+    for (final c
+        in await firestoreService.getCustomersForDeliveryBoy(deliveryBoyId)) {
+      if (!c.active) continue;
+      final subscriptions = await firestoreService.getSubscriptions(c.id);
+      if (subscriptions.isEmpty) continue;
+      final exceptions = await firestoreService.getExceptions(c.id);
+      for (final row in await _plannedRows(
+          c, day, subscriptions, exceptions, priceCache)) {
+        if (!await _rowExists(row.id)) toCreate.add(row);
+      }
+    }
+    await _createAll(toCreate);
+    return toCreate.length;
+  }
+
+  /// Whether a `deliveries` row exists. A row the caller may not read (a
+  /// delivery boy looking at another boy's row) counts as existing.
+  Future<bool> _rowExists(String id) async {
+    try {
+      return (await _db.collection(_deliveries).doc(id).get()).exists;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return true;
+      rethrow;
+    }
   }
 
   /// How many days, today included, are filled in when a customer gets a

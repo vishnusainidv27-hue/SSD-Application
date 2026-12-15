@@ -1145,6 +1145,53 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Delivery Boy App builds its own day at 12 AM; live list; skip notes (15 Dec 2026)
+
+Branch `fix/delivery-boy-live-day`. Asked for: the fixed milk (quantity) must
+be on the delivery boy's list for each day from 12 AM; changes must show on his
+phone at once; a skipped / cancelled / not-delivered delivery must still show,
+with no buttons and a highlighted note.
+
+- **Why it was missing before:** the day's rows were only created by the
+  Admin app (on login/open, Delivery tracking, or saving a customer). If Admin
+  didn't open the app after midnight, the driver had no rows for the day.
+- **`DeliveryPlanningService.generateTodayForDeliveryBoy(boyId)`** (shared):
+  creates the boy's missing rows for today from his own customers
+  (`FirestoreService.getCustomersForDeliveryBoy`), their subscriptions and
+  requests (`getExceptions`, a server read, not a possibly-stale listener) and
+  prices. Existing rows are never touched (a row under another boy counts as
+  existing, via permission-denied). The row-planning code is shared with
+  `generateDeliveries` (`_plannedRows`, `_createAll`). 3 new tests
+  (`delivery_boy_generation_test.dart`): own active customers only, approved
+  skip → skipped 0 L row, a marked row is never overwritten.
+- **Delivery Boy App `DailyDeliveryListScreen`:** builds the day on open, on
+  coming back to the front (if the date changed or the last build is over 15
+  min old) and by a timer just after 12 AM, and then switches the list to the
+  new date (before, a list left open overnight kept showing yesterday).
+  Customers are now a live listener (`watchCustomersForDeliveryBoy`) joined to
+  the live rows, instead of one `get()` per row on every change, so updates
+  show at once without the loading spinner.
+- **Skipped / not delivered:** no buttons. Skipped: gold border and tint, "no
+  milk" in place of the litres, and a note "No milk today. Do not deliver.".
+  Not delivered: red note with the reason. Delivered: green chip only (the
+  old "Change to Delivered" button is gone). The header shows "N skipped, no
+  milk". **A driver can no longer undo his own Not delivered mark**; Admin
+  corrects it from Delivery tracking or the customer's calendar.
+- **Firestore rules (in `firebase/firestore.rules`, NOT yet deployed —
+  needs the user's OK):** delivery boys may read `subscriptions` and
+  `deliveryExceptions` (any customer's: accepted, low-stakes — milk type,
+  quantity, dates); may `get` a delivery row that doesn't exist yet; may list
+  customers filtered on their own `assignedDeliveryBoyId`; and may **update**
+  only rows already under their own id (before, any row), so building the day
+  can't overwrite a co-worker's row. Old app versions keep working with these
+  rules. Until they are deployed, the new Delivery app's own build fails
+  quietly and the list falls back to the rows the Admin app made.
+- **Left open:** if the phone is off/closed all night, the list is built the
+  moment the driver opens the app (a closed app can't run at 12 AM without a
+  server). A customer's *pending* (not yet approved) skip request does not
+  show to the driver — milk still goes until Admin approves (Requirements
+  §5.5). Ships with the next Play update (1.0.0 (5)); 1.0.0 (4) is in review.
+
 ## What's DONE — every customer defaults to the one delivery boy; lists built on Admin start (11 Dec 2026)
 
 Branch `fix/default-delivery-boy` (cut from `fix/all-filter-reset`).

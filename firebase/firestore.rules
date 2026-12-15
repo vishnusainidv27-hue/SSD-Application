@@ -39,10 +39,10 @@ service cloud.firestore {
     // deliveryExceptions, and Phase 6 adds delivery-boy-scoped writes to
     // `deliveries`.
     match /customers/{customerId} {
-      // The delivery boy branch only ever needs single-document get()s (the
-      // Delivery Boy App looks up a customer by the id on a `deliveries` row
-      // it already has), never a broad list query, so it's safe even though
-      // it depends on this document's own data.
+      // The delivery boy branch allows single-document get()s and a list
+      // query filtered on assignedDeliveryBoyId == their own uid (the Delivery
+      // Boy App builds its own day from that list); a broader query is
+      // refused, because the rule depends on this document's own data.
       allow read: if isSignedIn() && isActiveUser() &&
           (request.auth.uid == customerId || isAdmin() ||
               (role() == 'deliveryBoy' &&
@@ -67,9 +67,15 @@ service cloud.firestore {
       allow create, delete: if isSignedIn() && isAdmin();
     }
 
+    // Delivery boys may read subscriptions and requests (below) so the
+    // Delivery Boy App can build its own day's list at 12 AM without the
+    // Admin app (DeliveryPlanningService.generateTodayForDeliveryBoy). Not
+    // limited to their own customers: accepted, same low-stakes tolerance as
+    // the deliveries note below (milk type, quantity and dates only).
     match /subscriptions/{docId} {
       allow read: if isSignedIn() && isActiveUser() &&
-          (resource.data.customerId == request.auth.uid || isAdmin());
+          (resource.data.customerId == request.auth.uid || isAdmin() ||
+              role() == 'deliveryBoy');
       allow write: if isSignedIn() && isAdmin();
     }
 
@@ -89,7 +95,8 @@ service cloud.firestore {
 
     match /deliveryExceptions/{docId} {
       allow read: if isSignedIn() && isActiveUser() &&
-          (resource.data.customerId == request.auth.uid || isAdmin());
+          (resource.data.customerId == request.auth.uid || isAdmin() ||
+              role() == 'deliveryBoy');
       // A customer may create their own request (Requirements §5.5), but
       // only as `pending` and only for themselves — they can never approve
       // their own request or edit/delete an existing one (Admin's Approval
@@ -105,8 +112,11 @@ service cloud.firestore {
       allow read: if isSignedIn() && isActiveUser() &&
           (isAdmin() ||
               resource.data.customerId == request.auth.uid ||
+              // resource == null: a delivery boy may check that a row
+              // doesn't exist yet before creating it.
               (role() == 'deliveryBoy' &&
-                  resource.data.deliveryBoyId == request.auth.uid));
+                  (resource == null ||
+                      resource.data.deliveryBoyId == request.auth.uid)));
       // A delivery boy may create/update a row only under their own
       // deliveryBoyId — Admin's DeliveryPlanningService is what actually
       // decides which boy a customer's rows belong to (by copying
@@ -115,8 +125,14 @@ service cloud.firestore {
       // only stops them writing under a co-worker's id. Accepted, matching
       // this project's existing low-stakes risk tolerance (see the password
       // self-service note above).
-      allow create, update: if isSignedIn() && isActiveUser() &&
+      allow create: if isSignedIn() && isActiveUser() &&
           role() == 'deliveryBoy' &&
+          request.resource.data.deliveryBoyId == request.auth.uid;
+      // Update only their own existing rows, so building the day can never
+      // overwrite a co-worker's row.
+      allow update: if isSignedIn() && isActiveUser() &&
+          role() == 'deliveryBoy' &&
+          resource.data.deliveryBoyId == request.auth.uid &&
           request.resource.data.deliveryBoyId == request.auth.uid;
       allow write: if isSignedIn() && isAdmin();
     }
