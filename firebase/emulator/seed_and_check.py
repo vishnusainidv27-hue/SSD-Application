@@ -120,6 +120,14 @@ def seed():
     # Phone numbers for the Call button: A one, B two (picker), C none.
     customer(cust_a, "Test Customer A", "101", "cow", 2.0, boy,
              mobile="9000000011")
+    # A also takes buffalo, to test skipping one milk or both.
+    put(f"customers/{cust_a}?updateMask.fieldPaths=milkTypes",
+        {"milkTypes": ["cow", "buffalo"]})
+    put(f"subscriptions/{cust_a}_buffalo", {
+        "customerId": cust_a, "milkType": "buffalo", "grade": "standard",
+        "quantityLitres": 1.0, "frequency": "daily",
+        "startDate": day(datetime.date(2026, 1, 1)), "active": True,
+        "timeSlot": "morning"})
     customer("testCustB", "Test Customer B (skips today)", "102", "buffalo",
              1.0, boy, mobile="9000000012", alternate="9000000013")
     customer("testCustC", "Test Customer C (no phone)", "103", "cow", 1.5,

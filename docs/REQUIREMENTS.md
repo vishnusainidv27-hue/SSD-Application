@@ -399,7 +399,7 @@ This directly implements the requested rule that any change must ask whether it 
 
 6.  Once Admin approves, the delivery plan updates automatically and the customer is notified; if rejected, the customer is notified with the Admin's note and the original plan continues.
 
-7.  A skip can cover several days in a row: the customer picks the first day and, optionally, the last day (up to 31 days). It is sent as one request (one record per day under a shared group id) and Admin approves or rejects the whole range at once, with one notification. A skip covers the whole day (all milk, morning and evening).
+7.  A skip can cover several days in a row: the customer picks the first day and, optionally, the last day (up to 31 days). It is sent as one request (one record per day under a shared group id) and Admin approves or rejects the whole range at once, with one notification. A skip can be for one milk or both (Cow / Buffalo / Both, when the customer takes more than one) and for Morning, Evening or Both (default Both).
 
 8.  While a request is still pending, the customer can **Edit** it (withdraw and send again) or **Cancel** it (it is removed; an unanswered request never affected a delivery). Once Admin has answered, it can no longer be edited or cancelled and stays in the history.
 

@@ -274,6 +274,9 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     final first = initial.first;
     _date = first.date;
     if (initial.length > 1) _toDate = initial.last.date;
+    _milkType = first.milkType;
+    _slotChoice = _SlotChoice.values.firstWhere((c) => c.slot == first.slot,
+        orElse: () => _SlotChoice.both);
     if (first.type == ExceptionType.quantityChange) {
       _kind = _RequestKind.changeQuantity;
       _milkType = first.milkType;
@@ -294,7 +297,7 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
   MilkType? _milkType;
 
   /// Morning, evening or both slots. Both is stored as a null slot.
-  _SlotChoice _slotChoice = _SlotChoice.morning;
+  _SlotChoice _slotChoice = _SlotChoice.both;
   ExceptionScope _scope = ExceptionScope.single;
   double _quantityChoice = 1.0;
 
@@ -353,8 +356,7 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     }
     final slot = _slotChoice.slot;
     if (_kind == _RequestKind.skip) {
-      // One request per day; a skip covers the whole day (all milk, both
-      // slots).
+      // One request per day, for the milk and slot chosen (null = all).
       final from = DateUtils.dateOnly(_date!);
       final days = _toDate == null
           ? 1
@@ -365,6 +367,8 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
             customerId: widget.customerId,
             date: DateTime(from.year, from.month, from.day + i),
             type: ExceptionType.skip,
+            milkType: _milkType,
+            slot: slot,
             status: ExceptionStatus.pending,
           ),
       ]);
@@ -417,9 +421,9 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                 const SizedBox(height: 4),
                 Text(
                   _toDate == null
-                      ? 'Skips this one day (all milk, morning and evening).'
+                      ? 'Skips this one day.'
                       : 'Skips ${_toDate!.difference(_date!).inDays + 1} days '
-                          'in a row (all milk, morning and evening).',
+                          'in a row.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (_toDate != null)
@@ -454,9 +458,13 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                 selected: {_kind},
                 onSelectionChanged: (s) => setState(() => _kind = s.first),
               ),
-              if (_kind == _RequestKind.changeQuantity) ...[
-                const SizedBox(height: 16),
+              const SizedBox(height: 16),
+              if (_kind == _RequestKind.changeQuantity ||
+                  widget.milkTypes.length > 1) ...[
                 DropdownButtonFormField<MilkType?>(
+                  // Rebuilt when the kind changes: the "both" option is
+                  // for a skip only.
+                  key: ValueKey(_kind),
                   initialValue: _milkType,
                   decoration: const InputDecoration(
                     labelText: 'Milk',
@@ -464,8 +472,11 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                   ),
                   items: [
                     if (_kind == _RequestKind.skip)
-                      const DropdownMenuItem<MilkType?>(
-                          value: null, child: Text('All milk')),
+                      DropdownMenuItem<MilkType?>(
+                          value: null,
+                          child: Text(widget.milkTypes.length > 1
+                              ? 'Both (${widget.milkTypes.map(_milkLabel).join(' and ')})'
+                              : 'All milk')),
                     for (final t in widget.milkTypes)
                       DropdownMenuItem<MilkType?>(
                           value: t, child: Text(_milkLabel(t))),
@@ -477,22 +488,24 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                   onChanged: (v) => setState(() => _milkType = v),
                 ),
                 const SizedBox(height: 16),
-                SegmentedButton<_SlotChoice>(
-                  segments: const [
-                    ButtonSegment(
-                        value: _SlotChoice.morning,
-                        label: Text('Morning'),
-                        icon: Icon(Icons.wb_sunny_outlined)),
-                    ButtonSegment(
-                        value: _SlotChoice.evening,
-                        label: Text('Evening'),
-                        icon: Icon(Icons.nights_stay_outlined)),
-                    ButtonSegment(value: _SlotChoice.both, label: Text('Both')),
-                  ],
-                  selected: {_slotChoice},
-                  onSelectionChanged: (c) =>
-                      setState(() => _slotChoice = c.first),
-                ),
+              ],
+              SegmentedButton<_SlotChoice>(
+                segments: const [
+                  ButtonSegment(
+                      value: _SlotChoice.morning,
+                      label: Text('Morning'),
+                      icon: Icon(Icons.wb_sunny_outlined)),
+                  ButtonSegment(
+                      value: _SlotChoice.evening,
+                      label: Text('Evening'),
+                      icon: Icon(Icons.nights_stay_outlined)),
+                  ButtonSegment(value: _SlotChoice.both, label: Text('Both')),
+                ],
+                selected: {_slotChoice},
+                onSelectionChanged: (c) =>
+                    setState(() => _slotChoice = c.first),
+              ),
+              if (_kind == _RequestKind.changeQuantity) ...[
                 const SizedBox(height: 16),
                 DropdownButtonFormField<double>(
                   initialValue: _quantityChoice,

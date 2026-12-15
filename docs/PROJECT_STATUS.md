@@ -1162,9 +1162,13 @@ needed one request per day.
   multi-day skip shows as one entry ("Tue 16-Dec to Thu, 18-Dec-2026 (3
   days)").
 - **Bug fixed:** a customer skip used to be saved as a *morning-only* skip
-  (the slot picker was hidden but defaulted to Morning), so an evening
-  delivery still went out. A skip now covers the whole day (all milk, both
-  slots).
+  for all milk (the milk and slot pickers were hidden, and the slot
+  defaulted to Morning), so an evening delivery still went out and a
+  customer with cow and buffalo could not skip just one. The skip form now
+  shows **Milk** (Cow / Buffalo / Both — the picker appears when the
+  customer takes more than one milk) and **Morning / Evening / Both**
+  (default Both), like the quantity form. Planner tests added: a cow-only
+  skip still delivers buffalo; a pending skip changes nothing.
 - **Shared:** `DeliveryExceptionModel.groupId`; `groupRequests()`;
   `FirestoreService.submitRequests`, `cancelRequests`, `replaceRequests`
   (edit = withdraw + send, one batch), `respondToRequests` (one decision
@@ -1181,7 +1185,7 @@ needed one request per day.
   debug build installs a separate "SSD Customer TEST" app
   (`com.ssdfarm.customer.test`, debug-only google-services.json), same as
   the Delivery Boy App, so on-phone tests never replace the real app.
-- **Tests:** shared 136 (5 new), Customer 6, Admin 16 pass; all apps
+- **Tests:** shared 138 (7 new), Customer 6, Admin 16 pass; all apps
   analyze clean.
 - **Open:** on-phone test (ships with 1.0.0+5).
 
