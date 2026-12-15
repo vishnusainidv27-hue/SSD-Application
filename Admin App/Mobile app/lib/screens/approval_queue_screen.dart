@@ -52,7 +52,10 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
     return customer;
   }
 
-  Future<void> _respond(DeliveryExceptionModel request, bool approve) async {
+  /// Answers one request, or every day of a multi-day skip at once.
+  Future<void> _respond(
+      List<DeliveryExceptionModel> group, bool approve) async {
+    final request = group.first;
     String? note;
     if (!approve) {
       note = await showDialog<String>(
@@ -63,8 +66,8 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
     }
     setState(() => _busy = true);
     try {
-      await widget.firestoreService.respondToRequest(
-        request: request,
+      await widget.firestoreService.respondToRequests(
+        requests: group,
         approve: approve,
         adminUid: widget.authService.currentUserId ?? '',
         note: note,
@@ -227,7 +230,7 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             final shiftRequests = shiftSnap.data!;
-            final requests = snapshot.data!;
+            final requests = groupRequests(snapshot.data!);
             if (requests.isEmpty && shiftRequests.isEmpty) {
               return const EmptyState(
                   icon: Icons.check_circle_outline,
@@ -241,7 +244,8 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
                 if (index < shiftRequests.length) {
                   return _shiftCard(shiftRequests[index]);
                 }
-                final request = requests[index - shiftRequests.length];
+                final group = requests[index - shiftRequests.length];
+                final request = group.first;
                 return Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -256,12 +260,16 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(_dateFormat.format(request.date)),
+                        Text(group.length == 1
+                            ? _dateFormat.format(request.date)
+                            : '${DateFormat('EEE dd-MMM').format(request.date)} to '
+                                '${_dateFormat.format(group.last.date)} '
+                                '(${group.length} days)'),
                         const SizedBox(height: 4),
                         Text(_describe(request)),
                         const SizedBox(height: 12),
-                        _decisionButtons(() => _respond(request, false),
-                            () => _respond(request, true)),
+                        _decisionButtons(() => _respond(group, false),
+                            () => _respond(group, true)),
                       ],
                     ),
                   ),

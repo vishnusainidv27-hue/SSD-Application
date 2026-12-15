@@ -84,7 +84,8 @@ class PricingService {
   /// Pure version of [gradesFor] over an already-fetched price list (e.g. one
   /// screens already hold via [watchPrices]), so callers with a live stream
   /// don't need a second Firestore round-trip just to list grades.
-  static List<String> gradesFromPriceList(MilkType milkType, List<PriceModel> prices) {
+  static List<String> gradesFromPriceList(
+      MilkType milkType, List<PriceModel> prices) {
     final grades = {
       for (final p in prices)
         if (p.milkType == milkType) p.grade,
@@ -209,7 +210,9 @@ class PricingService {
         .collection(_bills)
         .where('customerId', isEqualTo: customerId)
         .get();
-    final bills = [for (final doc in billSnap.docs) BillModel.fromFirestore(doc)];
+    final bills = [
+      for (final doc in billSnap.docs) BillModel.fromFirestore(doc)
+    ];
     final priorBills = bills.where((b) => b.periodTo.isBefore(from)).toList()
       ..sort((a, b) => b.periodTo.compareTo(a.periodTo));
     final previousDue = priorBills.isEmpty ? 0.0 : priorBills.first.netPayable;
@@ -287,11 +290,15 @@ class PricingService {
     final bills = [for (final doc in snap.docs) BillModel.fromFirestore(doc)]
       ..sort((a, b) {
         final byCustomer = a.customerId.compareTo(b.customerId);
-        return byCustomer != 0 ? byCustomer : a.periodFrom.compareTo(b.periodFrom);
+        return byCustomer != 0
+            ? byCustomer
+            : a.periodFrom.compareTo(b.periodFrom);
       });
     for (final b in bills) {
       await generateBill(
-          customerId: b.customerId, periodFrom: b.periodFrom, periodTo: b.periodTo);
+          customerId: b.customerId,
+          periodFrom: b.periodFrom,
+          periodTo: b.periodTo);
     }
     return bills.length;
   }
@@ -316,7 +323,9 @@ class PricingService {
       ..sort((a, b) => a.periodFrom.compareTo(b.periodFrom));
     for (final b in affected) {
       await generateBill(
-          customerId: customerId, periodFrom: b.periodFrom, periodTo: b.periodTo);
+          customerId: customerId,
+          periodFrom: b.periodFrom,
+          periodTo: b.periodTo);
     }
     return affected.length;
   }

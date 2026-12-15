@@ -67,8 +67,7 @@ class SubscriptionModel {
       grade: data['grade'] as String? ?? PriceModel.defaultGrade,
       quantityLitres: (data['quantityLitres'] as num?)?.toDouble() ?? 0,
       frequency: data['frequency'] as String? ?? 'daily',
-      startDate:
-          (data['startDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      startDate: (data['startDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
       active: data['active'] as bool? ?? true,
       timeSlot: data['timeSlot'] as String? ?? defaultTimeSlot,
     );

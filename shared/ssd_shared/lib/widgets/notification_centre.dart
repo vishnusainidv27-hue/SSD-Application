@@ -63,7 +63,8 @@ class _NotificationSheet extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Notifications', style: Theme.of(context).textTheme.titleLarge),
+              child: Text('Notifications',
+                  style: Theme.of(context).textTheme.titleLarge),
             ),
             Expanded(
               child: notifications.isEmpty
@@ -76,8 +77,12 @@ class _NotificationSheet extends StatelessWidget {
                         final n = notifications[i];
                         return ListTile(
                           leading: Icon(
-                            n.read ? Icons.notifications_none : Icons.notifications_active,
-                            color: n.read ? null : Theme.of(context).colorScheme.primary,
+                            n.read
+                                ? Icons.notifications_none
+                                : Icons.notifications_active,
+                            color: n.read
+                                ? null
+                                : Theme.of(context).colorScheme.primary,
                           ),
                           title: Text(n.message),
                           subtitle: n.createdAt == null
@@ -85,7 +90,8 @@ class _NotificationSheet extends StatelessWidget {
                               : Text(_relativeTime(n.createdAt!)),
                           onTap: n.read
                               ? null
-                              : () => firestoreService.markNotificationRead(n.id),
+                              : () =>
+                                  firestoreService.markNotificationRead(n.id),
                         );
                       },
                     ),

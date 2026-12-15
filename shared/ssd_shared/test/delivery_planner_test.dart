@@ -240,4 +240,39 @@ void main() {
     expect(result.single.skipped, isFalse);
     expect(result.single.quantityLitres, 2);
   });
+
+  test('a cow-only skip skips cow and still delivers buffalo', () {
+    final result = plannedDeliveriesForDate(
+      subscriptions: [sub(MilkType.cow, qty: 1), sub(MilkType.buffalo, qty: 2)],
+      exceptions: [
+        DeliveryExceptionModel(
+            customerId: 'c1',
+            date: today,
+            type: ExceptionType.skip,
+            milkType: MilkType.cow),
+      ],
+      date: today,
+    );
+    final cow = result.firstWhere((d) => d.milkType == MilkType.cow);
+    final buffalo = result.firstWhere((d) => d.milkType == MilkType.buffalo);
+    expect(cow.skipped, isTrue);
+    expect(buffalo.skipped, isFalse);
+    expect(buffalo.quantityLitres, 2);
+  });
+
+  test('a pending skip changes nothing until Admin approves it', () {
+    final result = plannedDeliveriesForDate(
+      subscriptions: [sub(MilkType.cow), sub(MilkType.buffalo)],
+      exceptions: [
+        DeliveryExceptionModel(
+            customerId: 'c1',
+            date: today,
+            type: ExceptionType.skip,
+            milkType: MilkType.buffalo,
+            status: ExceptionStatus.pending),
+      ],
+      date: today,
+    );
+    expect(result.every((d) => !d.skipped), isTrue);
+  });
 }

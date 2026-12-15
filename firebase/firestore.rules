@@ -99,13 +99,19 @@ service cloud.firestore {
               role() == 'deliveryBoy');
       // A customer may create their own request (Requirements §5.5), but
       // only as `pending` and only for themselves — they can never approve
-      // their own request or edit/delete an existing one (Admin's Approval
-      // Queue owns that, via update/delete).
+      // their own request or change one (Admin's Approval Queue owns that).
       allow create: if isSignedIn() && isActiveUser() &&
           (isAdmin() ||
               (request.resource.data.customerId == request.auth.uid &&
                   request.resource.data.status == 'pending'));
-      allow update, delete: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isAdmin();
+      // A customer may withdraw (delete) their own request while Admin hasn't
+      // answered it yet; "Edit" is withdraw + send again. An answered request
+      // stays in their history.
+      allow delete: if isSignedIn() && isActiveUser() &&
+          (isAdmin() ||
+              (resource.data.customerId == request.auth.uid &&
+                  resource.data.status == 'pending'));
     }
 
     match /deliveries/{docId} {

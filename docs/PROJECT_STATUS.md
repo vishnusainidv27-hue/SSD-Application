@@ -1151,6 +1151,44 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Customer: multi-day skip, edit/cancel a pending request (15 Dec 2026)
+
+Branch `feature/customer-request-edit-range`. The user reported a request
+sent by mistake could not be edited or cancelled, and skipping 2-3 days
+needed one request per day.
+- **Customer App, Change / skip delivery:** a skip takes a first day and an
+  optional last day (up to 31 days) and is sent as one request. Pending
+  requests show **Edit** and **Cancel request**; answered ones don't. A
+  multi-day skip shows as one entry ("Tue 16-Dec to Thu, 18-Dec-2026 (3
+  days)").
+- **Bug fixed:** a customer skip used to be saved as a *morning-only* skip
+  for all milk (the milk and slot pickers were hidden, and the slot
+  defaulted to Morning), so an evening delivery still went out and a
+  customer with cow and buffalo could not skip just one. The skip form now
+  shows **Milk** (Cow / Buffalo / Both — the picker appears when the
+  customer takes more than one milk) and **Morning / Evening / Both**
+  (default Both), like the quantity form. Planner tests added: a cow-only
+  skip still delivers buffalo; a pending skip changes nothing.
+- **Shared:** `DeliveryExceptionModel.groupId`; `groupRequests()`;
+  `FirestoreService.submitRequests`, `cancelRequests`, `replaceRequests`
+  (edit = withdraw + send, one batch), `respondToRequests` (one decision
+  and one notification for a whole group). Stored one record per day, so
+  the planner, the driver's app and old Admin builds need no change (old
+  Admin builds just list each day separately).
+- **Admin App, Approval queue:** a multi-day skip is one card; Approve /
+  Reject answers every day of it.
+- **Firestore rules:** a customer may delete their own request while it is
+  `pending` (cancel / edit); still never update or approve it. Emulator
+  checks 16/16. **Deployed to `ssd-farm` on 15 Dec 2026 with the user's
+  OK.**
+- **Customer App test build:** `--android-project-arg ssdTest=true` on a
+  debug build installs a separate "SSD Customer TEST" app
+  (`com.ssdfarm.customer.test`, debug-only google-services.json), same as
+  the Delivery Boy App, so on-phone tests never replace the real app.
+- **Tests:** shared 138 (7 new), Customer 6, Admin 16 pass; all apps
+  analyze clean.
+- **Open:** on-phone test (ships with 1.0.0+5).
+
 ## What's DONE — Driver can change or undo a mark (15 Dec 2026)
 
 Branch `fix/delivery-boy-change-status`. The user reported a driver who
