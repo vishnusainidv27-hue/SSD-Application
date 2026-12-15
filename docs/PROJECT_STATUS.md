@@ -1151,6 +1151,20 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## Release build 1.0.0+5 for checking (15 Dec 2026)
+
+- `develop` now has everything (Bottle packing merged); all three apps
+  bumped to **1.0.0+5**.
+- Release APKs (live Firebase, release-signed) installed on the user's
+  Redmi over the existing apps (data and logins kept; versionCode 5
+  confirmed) and copied for sharing to
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\` (Customer, Delivery,
+  Admin). Not uploaded to Play: 1.0.0+4 is still in review.
+- Test apps removed from the phone; local emulator stopped.
+- **Open:** the Bottle packing refresh fix is checked on the user's
+  phone with this build (the emulator re-check was blocked by the PC's
+  Wi-Fi being "Public" on a new network); the 6 L rule decision.
+
 ## What's DONE — Delivery Boy App: menu drawer and Bottle packing page (15 Dec 2026)
 
 Branch `feature/delivery-bottle-packing`. The user asked for a page that
