@@ -37,7 +37,8 @@ class BillModel {
     return BillModel(
       id: doc.id,
       customerId: data['customerId'] as String? ?? '',
-      periodFrom: from == null ? DateTime.now() : PriceModel.dayFromTimestamp(from),
+      periodFrom:
+          from == null ? DateTime.now() : PriceModel.dayFromTimestamp(from),
       periodTo: to == null ? DateTime.now() : PriceModel.dayFromTimestamp(to),
       totalAmount: (data['totalAmount'] as num?)?.toDouble() ?? 0,
       previousDue: (data['previousDue'] as num?)?.toDouble() ?? 0,

@@ -1151,6 +1151,35 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Customer: multi-day skip, edit/cancel a pending request (15 Dec 2026)
+
+Branch `feature/customer-request-edit-range`. The user reported a request
+sent by mistake could not be edited or cancelled, and skipping 2-3 days
+needed one request per day.
+- **Customer App, Change / skip delivery:** a skip takes a first day and an
+  optional last day (up to 31 days) and is sent as one request. Pending
+  requests show **Edit** and **Cancel request**; answered ones don't. A
+  multi-day skip shows as one entry ("Tue 16-Dec to Thu, 18-Dec-2026 (3
+  days)").
+- **Bug fixed:** a customer skip used to be saved as a *morning-only* skip
+  (the slot picker was hidden but defaulted to Morning), so an evening
+  delivery still went out. A skip now covers the whole day (all milk, both
+  slots).
+- **Shared:** `DeliveryExceptionModel.groupId`; `groupRequests()`;
+  `FirestoreService.submitRequests`, `cancelRequests`, `replaceRequests`
+  (edit = withdraw + send, one batch), `respondToRequests` (one decision
+  and one notification for a whole group). Stored one record per day, so
+  the planner, the driver's app and old Admin builds need no change (old
+  Admin builds just list each day separately).
+- **Admin App, Approval queue:** a multi-day skip is one card; Approve /
+  Reject answers every day of it.
+- **Firestore rules:** a customer may delete their own request while it is
+  `pending` (cancel / edit); still never update or approve it. Emulator
+  checks 16/16. **Needs deploying to ssd-farm (user's OK).**
+- **Tests:** shared 136 (5 new), Customer 6, Admin 16 pass; all apps
+  analyze clean.
+- **Open:** rules deploy; on-phone test (ships with 1.0.0+5).
+
 ## What's DONE — Driver can change or undo a mark (15 Dec 2026)
 
 Branch `fix/delivery-boy-change-status`. The user reported a driver who

@@ -326,6 +326,59 @@ class FirestoreService {
     });
   }
 
+  /// Sends several requests at once (one per day of a multi-day skip) under a
+  /// shared `groupId`, all in one write, so they arrive together or not at
+  /// all. A single request is sent without a group.
+  Future<void> submitRequests(List<DeliveryExceptionModel> requests) {
+    assert(requests.isNotEmpty &&
+        requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    final groupId =
+        requests.length > 1 ? _db.collection(_exceptions).doc().id : null;
+    for (final r in requests) {
+      batch.set(_db.collection(_exceptions).doc(), {
+        ...r.toMap(),
+        if (groupId != null) 'groupId': groupId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return batch.commit();
+  }
+
+  /// The customer withdraws requests Admin hasn't answered yet (sent by
+  /// mistake). Deleted, not kept: an unanswered request has no effect on any
+  /// delivery. Fails (permission denied) if Admin already answered one.
+  Future<void> cancelRequests(List<DeliveryExceptionModel> requests) {
+    assert(requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    for (final r in requests) {
+      batch.delete(_db.collection(_exceptions).doc(r.id));
+    }
+    return batch.commit();
+  }
+
+  /// The customer edits unanswered requests: the old ones are withdrawn and
+  /// the new ones sent, in one write.
+  Future<void> replaceRequests(List<DeliveryExceptionModel> old,
+      List<DeliveryExceptionModel> replacement) {
+    assert(old.every((r) => r.status == ExceptionStatus.pending) &&
+        replacement.isNotEmpty);
+    final batch = _db.batch();
+    for (final r in old) {
+      batch.delete(_db.collection(_exceptions).doc(r.id));
+    }
+    final groupId =
+        replacement.length > 1 ? _db.collection(_exceptions).doc().id : null;
+    for (final r in replacement) {
+      batch.set(_db.collection(_exceptions).doc(), {
+        ...r.toMap(),
+        if (groupId != null) 'groupId': groupId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return batch.commit();
+  }
+
   /// Live queue of every customer's pending requests, oldest first — Admin's
   /// Approval Queue (Requirements §4.7).
   Stream<List<DeliveryExceptionModel>> watchPendingRequests() {
@@ -376,6 +429,47 @@ class FirestoreService {
     _addNotification(
       batch: batch,
       targetUserRef: request.customerId,
+      type: approve ? 'requestApproved' : 'requestRejected',
+      message: approve
+          ? 'Admin approved $what.'
+          : 'Admin rejected $what.${note == null || note.isEmpty ? '' : ' Note: $note'}',
+    );
+    return batch.commit();
+  }
+
+  /// Admin answers a group of requests (a multi-day skip) at once: every
+  /// request gets the same decision, and the customer gets one notification
+  /// for the whole group instead of one per day.
+  Future<void> respondToRequests({
+    required List<DeliveryExceptionModel> requests,
+    required bool approve,
+    required String adminUid,
+    String? note,
+  }) {
+    if (requests.length == 1) {
+      return respondToRequest(
+          request: requests.single,
+          approve: approve,
+          adminUid: adminUid,
+          note: note);
+    }
+    assert(requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    for (final r in requests) {
+      batch.update(_db.collection(_exceptions).doc(r.id), {
+        'status':
+            (approve ? ExceptionStatus.approved : ExceptionStatus.rejected)
+                .name,
+        'approvedBy': adminUid,
+        'note': note,
+      });
+    }
+    final dates = [for (final r in requests) r.date]..sort();
+    final what = 'your request to skip delivery from ${_ymd(dates.first)} '
+        'to ${_ymd(dates.last)} (${dates.length} days)';
+    _addNotification(
+      batch: batch,
+      targetUserRef: requests.first.customerId,
       type: approve ? 'requestApproved' : 'requestRejected',
       message: approve
           ? 'Admin approved $what.'

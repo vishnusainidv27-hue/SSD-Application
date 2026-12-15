@@ -43,6 +43,12 @@ class DeliveryExceptionModel {
   final String? note;
   final DateTime? createdAt;
 
+  /// Shared by the one-per-day requests a customer sends together (a skip
+  /// for several days in a row), so Admin can approve or reject them as one
+  /// and the customer can edit or cancel them as one. Null for a single
+  /// request and for everything written before this existed.
+  final String? groupId;
+
   DeliveryExceptionModel({
     String? id,
     required this.customerId,
@@ -56,6 +62,7 @@ class DeliveryExceptionModel {
     this.approvedBy,
     this.note,
     this.createdAt,
+    this.groupId,
   })  : date = PriceModel.dateOnly(date),
         milkType = milkType,
         appliesFrom =
@@ -108,6 +115,7 @@ class DeliveryExceptionModel {
       approvedBy: data['approvedBy'] as String?,
       note: data['note'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      groupId: data['groupId'] as String?,
     );
   }
 
@@ -123,5 +131,20 @@ class DeliveryExceptionModel {
         'status': status.name,
         'approvedBy': approvedBy,
         'note': note,
+        if (groupId != null) 'groupId': groupId,
       };
+}
+
+/// Customer requests bunched for display: requests that share a
+/// [DeliveryExceptionModel.groupId] become one entry (sorted by date), every
+/// other request is its own entry. Keeps the order of first appearance.
+List<List<DeliveryExceptionModel>> groupRequests(
+    List<DeliveryExceptionModel> requests) {
+  final groups = <String, List<DeliveryExceptionModel>>{};
+  for (final r in requests) {
+    groups.putIfAbsent(r.groupId ?? 'single:${r.id}', () => []).add(r);
+  }
+  return [
+    for (final g in groups.values) g..sort((a, b) => a.date.compareTo(b.date)),
+  ];
 }

@@ -206,6 +206,31 @@ def check():
     expect("undo another driver's mark",
            call("PATCH", f"{FS}/deliveries/testCustE_{TODAY:%Y%m%d}_cow?{mask}",
                 undo, token)[0], False)
+    # Customer withdraws a request Admin hasn't answered (Customer App's
+    # "Cancel request" / "Edit"); an answered one can't be removed.
+    cust, ctoken = user("9000000011")
+    req = {"customerId": cust, "date": day(TODAY + datetime.timedelta(days=3)),
+           "type": "skip", "milkType": None, "slot": None,
+           "requestedQty": None, "appliesFrom": "single", "status": "pending",
+           "approvedBy": None, "note": None}
+    put("deliveryExceptions/ruleCheckPending", req)
+    put("deliveryExceptions/ruleCheckApproved", {**req, "status": "approved"})
+    put("deliveryExceptions/ruleCheckOther",
+        {**req, "customerId": "someoneElse"})
+    expect("customer cancels own pending request",
+           call("DELETE", f"{FS}/deliveryExceptions/ruleCheckPending",
+                token=ctoken)[0], True)
+    expect("customer deletes own APPROVED request",
+           call("DELETE", f"{FS}/deliveryExceptions/ruleCheckApproved",
+                token=ctoken)[0], False)
+    expect("customer deletes another customer's request",
+           call("DELETE", f"{FS}/deliveryExceptions/ruleCheckOther",
+                token=ctoken)[0], False)
+    expect("customer approves own request",
+           put("deliveryExceptions/ruleCheckOther2",
+               {**req, "status": "approved"}, ctoken)[0], False)
+    for d in ("ruleCheckApproved", "ruleCheckOther"):
+        call("DELETE", f"{FS}/deliveryExceptions/{d}")
     # Clean up the rule-check row so it doesn't show on the test list.
     call("DELETE", f"{FS}/deliveries/testCustX_{TODAY:%Y%m%d}_cow")
     failed = 0
