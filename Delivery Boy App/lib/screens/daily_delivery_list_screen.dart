@@ -297,7 +297,12 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      color: skipped ? AppTheme.brandGold.withValues(alpha: 0.08) : null,
+      // Solid (not see-through) light gold, so the card's shadow doesn't
+      // show through and turn it grey.
+      color: skipped
+          ? Color.alphaBlend(AppTheme.brandGold.withValues(alpha: 0.12),
+              theme.cardTheme.color ?? theme.colorScheme.surface)
+          : null,
       shape: skipped
           ? RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),

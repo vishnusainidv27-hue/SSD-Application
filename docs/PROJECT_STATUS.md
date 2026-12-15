@@ -140,6 +140,12 @@ Companion docs in this same `docs/` folder:
 
 ---
 
+- **Testing against the local Firebase emulators from the phone (15 Dec
+  2026):** `adb reverse` opens but never reaches the PC here, and the
+  emulators by default listen on 127.0.0.1 only. Fix: `host: "::"` in
+  `firebase.json` (all addresses) and point the app at the PC's Wi-Fi IP
+  (`SSD_EMULATOR_HOST=192.168.1.4`). See `firebase/emulator/README.md`.
+
 ## What's DONE — Phase 1 (Foundation & Login) ✅ tested end-to-end on a real phone
 
 - Firebase project `ssd-farm` created (Spark plan); Authentication
@@ -1186,6 +1192,23 @@ with no buttons and a highlighted note.
   can't overwrite a co-worker's row. Old app versions keep working with these
   rules. Until they are deployed, the new Delivery app's own build fails
   quietly and the list falls back to the rows the Admin app made.
+- **Tested on the real phone against a separate local test database**
+  (Firebase emulators, `firebase/emulator/` — the live data was never
+  touched): a separate "SSD Delivery TEST" app logged in as a test driver
+  with no rows for the day; the app built today's list itself (A 2 L, B
+  skipped with the gold note, C 1.5 L; inactive and other-driver customers
+  hidden; rows priced 60/70). Tapping Delivered worked; a Not delivered mark
+  and a new customer written from outside appeared live within seconds. The
+  10 rule checks in `seed_and_check.py` pass (own customers only, no overwrite
+  of another driver's row, …). Not device-tested: the switch at 12 AM itself
+  (code path = the same build, then a new date). Fixed during the test: the
+  skipped card's see-through tint looked grey; now a solid light gold.
+- **Test tooling added:** `useEmulatorIfRequested()` in all three apps
+  (only with `--dart-define=SSD_EMULATOR_HOST=…`; release builds unchanged);
+  debug-only cleartext in each app's `src/debug` manifest; Delivery Boy App
+  `ssdTest` gradle flag → separate `com.ssdfarm.delivery.test` app ("SSD
+  Delivery TEST") with a debug-only `google-services.json` entry for it;
+  emulator ports in `firebase.json`.
 - **Left open:** if the phone is off/closed all night, the list is built the
   moment the driver opens the app (a closed app can't run at 12 AM without a
   server). A customer's *pending* (not yet approved) skip request does not

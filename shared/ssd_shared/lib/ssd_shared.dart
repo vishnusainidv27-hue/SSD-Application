@@ -22,6 +22,7 @@ export 'widgets/notification_centre.dart';
 export 'widgets/section_header.dart';
 export 'services/auth_service.dart';
 export 'services/delivery_planning_service.dart';
+export 'services/emulator.dart';
 export 'services/firestore_service.dart';
 export 'services/pricing_service.dart';
 export 'theme/app_theme.dart';
