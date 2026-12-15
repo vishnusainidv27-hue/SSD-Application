@@ -490,15 +490,12 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                 const SizedBox(height: 16),
               ],
               SegmentedButton<_SlotChoice>(
+                showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(
-                      value: _SlotChoice.morning,
-                      label: Text('Morning'),
-                      icon: Icon(Icons.wb_sunny_outlined)),
+                      value: _SlotChoice.morning, label: Text('Morning')),
                   ButtonSegment(
-                      value: _SlotChoice.evening,
-                      label: Text('Evening'),
-                      icon: Icon(Icons.nights_stay_outlined)),
+                      value: _SlotChoice.evening, label: Text('Evening')),
                   ButtonSegment(value: _SlotChoice.both, label: Text('Both')),
                 ],
                 selected: {_slotChoice},

@@ -1160,9 +1160,17 @@ in the format they share on WhatsApp.
   Summary, Log out (Summary and Log out moved out of the app bar; the
   notification bell and ad privacy button stay there).
 - **Bottle packing** (`bottle_packing_screen.dart`): Tomorrow (default) or
-  Today; Morning / Evening filter when there are evening rows; litres per
-  milk, 6 L orders by customer, total; bottles per milk and totals; "Copy
-  as text" in the shop format. Refresh button reloads.
+  Today; **slot-wise, Morning or Evening, never both together** (user
+  request: packing is done per slot; Morning is the default, the heading
+  reads "Total for tomorrow morning" and the copied text matches); litres
+  per milk, 6 L orders by customer, total; bottles per milk and totals;
+  "Copy as text" in the shop format. Refresh and the Today / Tomorrow
+  switch reload from the server (the page keeps its own load state; a
+  `FutureBuilder` version kept showing the first result after refresh on
+  the phone, and an older load can no longer overwrite a newer one).
+- **Shared:** `getCustomersForDeliveryBoy` reads the server first (cache
+  only when offline), so a customer Admin just paused or re-activated is
+  counted correctly.
 - **Shared:** `utils/bottle_packing.dart` (`BottlePacking.from`, rules: 6 L
   or more → 6 L bottles by customer, leftover and everything else → whole
   litres in 1 L, rest in 0.5 L rounded up; `toText`);
@@ -1175,7 +1183,13 @@ in the format they share on WhatsApp.
   37.5" but its lines add to 36.5; the page adds them up itself.
 - **Open (decision):** the 6 L rule is automatic by quantity (any order of
   6 L or more); if only some customers get 6 L bottles, a per-customer
-  setting would be needed. On-phone test; ships with 1.0.0+5.
+  setting would be needed. Ships with 1.0.0+5.
+- **Phone test (15 Dec, TEST app against the local emulator, live data
+  untouched):** drawer and page open; tomorrow morning 1.5 L cow + 2 L
+  buffalo = 3.5 L (1×1 L + 1×0.5 L cow, 2×1 L buffalo); a 6 L test
+  customer shows as "B (Sagar Test) 6 L", total 9.5 L; Evening shows only
+  the evening line (1 L cow). Refresh re-check after the reload fix: see
+  below.
 
 ## What's DONE — Customer: multi-day skip, edit/cancel a pending request (15 Dec 2026)
 

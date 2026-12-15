@@ -65,11 +65,22 @@ class FirestoreService {
           .collection(_customers)
           .where('assignedDeliveryBoyId', isEqualTo: deliveryBoyId);
 
-  /// One-shot read of [_customersForDeliveryBoyQuery], from the server when
-  /// online — used to build the delivery boy's day.
+  /// One-shot read of [_customersForDeliveryBoyQuery] — used to build the
+  /// delivery boy's day and the Bottle packing sheet. Asks the server
+  /// explicitly: the Delivery Boy App keeps a live listener on this same
+  /// query, and a plain get() can then be answered from that listener's
+  /// local copy, which was seen to lag (a customer added or switched off did
+  /// not show on refresh). Falls back to the local copy when offline.
   Future<List<CustomerModel>> getCustomersForDeliveryBoy(
       String deliveryBoyId) async {
-    final snap = await _customersForDeliveryBoyQuery(deliveryBoyId).get();
+    final query = _customersForDeliveryBoyQuery(deliveryBoyId);
+    QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await query.get(const GetOptions(source: Source.server));
+    } on FirebaseException catch (e) {
+      if (e.code != 'unavailable') rethrow;
+      snap = await query.get(const GetOptions(source: Source.cache));
+    }
     return [for (final doc in snap.docs) CustomerModel.fromFirestore(doc)];
   }
 

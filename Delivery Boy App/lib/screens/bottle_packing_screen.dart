@@ -23,14 +23,13 @@ class BottlePackingScreen extends StatefulWidget {
 
 enum _Day { today, tomorrow }
 
-/// Null = both slots.
+/// Packing is done per delivery slot, never both together.
 enum _Slot {
-  all(null, 'All'),
   morning(DeliverySlot.morning, 'Morning'),
   evening(DeliverySlot.evening, 'Evening');
 
   const _Slot(this.slot, this.label);
-  final DeliverySlot? slot;
+  final DeliverySlot slot;
   final String label;
 }
 
@@ -42,8 +41,20 @@ class _Data {
 
 class _BottlePackingScreenState extends State<BottlePackingScreen> {
   _Day _day = _Day.tomorrow;
-  _Slot _slot = _Slot.all;
-  late Future<_Data> _data = _load();
+  _Slot _slot = _Slot.morning;
+  _Data? _data;
+  Object? _error;
+  bool _loading = true;
+
+  /// Bumped on every load, so a slow older load can never overwrite a newer
+  /// one (for example tapping Today and then Tomorrow quickly).
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
 
   DateTime get _date {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -62,13 +73,33 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
     return _Data(rows, {for (final c in customers) c.id: c.name});
   }
 
-  void _reload() => setState(() => _data = _load());
+  Future<void> _reload() async {
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await _load();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _data = data;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
 
   BottlePacking _packing(_Data data) => BottlePacking.from([
         for (final d in data.rows)
           if (d.status != DeliveryStatus.skipped &&
               d.quantityLitres > 0 &&
-              (_slot.slot == null || d.timeSlot == _slot.slot))
+              d.timeSlot == _slot.slot)
             PackingLine(
               customerName: data.names[d.customerId] ?? 'Customer',
               milkType: d.milkType,
@@ -78,9 +109,7 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
 
   String get _heading {
     final day = _day == _Day.today ? 'today' : 'tomorrow';
-    return _slot == _Slot.all
-        ? 'Total for $day'
-        : 'Total for $day ${_slot.label.toLowerCase()}';
+    return 'Total for $day ${_slot.label.toLowerCase()}';
   }
 
   @override
@@ -96,9 +125,8 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<_Data>(
-        future: _data,
-        builder: (context, snap) {
+      body: Builder(
+        builder: (context) {
           final header = <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -122,7 +150,7 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
                   style: Theme.of(context).textTheme.bodySmall),
             ),
           ];
-          if (snap.hasError) {
+          if (_error != null) {
             return ListView(children: [
               ...header,
               const EmptyState(
@@ -131,7 +159,7 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
               ),
             ]);
           }
-          if (!snap.hasData) {
+          if (_loading || _data == null) {
             return ListView(children: [
               ...header,
               const Padding(
@@ -140,34 +168,34 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
               ),
             ]);
           }
-          final data = snap.data!;
-          final hasEvening =
-              data.rows.any((d) => d.timeSlot == DeliverySlot.evening);
+          final data = _data!;
           final packing = _packing(data);
           return ListView(
             padding: const EdgeInsets.only(bottom: AppSpacing.xl),
             children: [
               ...header,
-              if (hasEvening)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-                  child: Wrap(
-                    spacing: AppSpacing.sm,
-                    children: [
-                      for (final s in _Slot.values)
-                        ChoiceChip(
-                          label: Text(s.label),
-                          selected: _slot == s,
-                          onSelected: (_) => setState(() => _slot = s),
-                        ),
-                    ],
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+                child: SegmentedButton<_Slot>(
+                  segments: [
+                    for (final s in _Slot.values)
+                      ButtonSegment(
+                        value: s,
+                        label: Text(s.label),
+                        icon: Icon(s == _Slot.morning
+                            ? Icons.wb_sunny_outlined
+                            : Icons.nights_stay_outlined),
+                      ),
+                  ],
+                  selected: {_slot},
+                  onSelectionChanged: (v) => setState(() => _slot = v.first),
                 ),
+              ),
               if (packing.isEmpty)
                 const EmptyState(
                   icon: Icons.inventory_2_outlined,
-                  message: 'No milk to pack for this day.',
+                  message: 'No milk to pack for this slot.',
                 )
               else
                 _Sheet(packing: packing, heading: _heading),

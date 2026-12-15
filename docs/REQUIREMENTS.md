@@ -470,8 +470,9 @@ This directly implements the requested rule that any change must ask whether it 
   - bottles per milk: whole litres in 1 L bottles, the rest in 0.5 L bottles (rounded up)
   - an order of 6 L or more goes in 6 L bottles, listed by customer name; any leftover in small bottles
   - total 1 L, 0.5 L, all small bottles, and 6 L bottles
-- Morning / Evening filter when the day has evening deliveries
-- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW … 6 L BOTTLES - 1")
+- Slot-wise: **Morning** (default) or **Evening**; the two slots are never added together, since each is packed separately
+- Refresh and the Today / Tomorrow switch reload the latest list
+- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW MORNING … 6 L BOTTLES - 1")
 
 # 7. Cross-Cutting / Common Features
 
