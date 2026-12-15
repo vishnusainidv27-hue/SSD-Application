@@ -1151,6 +1151,32 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Delivery Boy App: menu drawer and Bottle packing page (15 Dec 2026)
+
+Branch `feature/delivery-bottle-packing`. The user asked for a page that
+shows the day's packing sheet (litres per milk, 1 L / 0.5 L / 6 L bottles)
+in the format they share on WhatsApp.
+- **Menu drawer** on the main screen: Today's deliveries, Bottle packing,
+  Summary, Log out (Summary and Log out moved out of the app bar; the
+  notification bell and ad privacy button stay there).
+- **Bottle packing** (`bottle_packing_screen.dart`): Tomorrow (default) or
+  Today; Morning / Evening filter when there are evening rows; litres per
+  milk, 6 L orders by customer, total; bottles per milk and totals; "Copy
+  as text" in the shop format. Refresh button reloads.
+- **Shared:** `utils/bottle_packing.dart` (`BottlePacking.from`, rules: 6 L
+  or more → 6 L bottles by customer, leftover and everything else → whole
+  litres in 1 L, rest in 0.5 L rounded up; `toText`);
+  `DeliveryPlanningService.finalDayForDeliveryBoy` (existing rows win, the
+  plan fills customers without a row; writes nothing).
+- **Rules:** none needed (reads only what the driver already may).
+- **Tests:** shared 143 (5 new, incl. the user's sample sheet: 8 L cow,
+  22.5 L buffalo, one 6 L → 24 × 1 L, 13 × 0.5 L, 37 bottles, 1 × 6 L);
+  Delivery 9 pass; analyze clean. The user's sample said "TOTAL MILK -
+  37.5" but its lines add to 36.5; the page adds them up itself.
+- **Open (decision):** the 6 L rule is automatic by quantity (any order of
+  6 L or more); if only some customers get 6 L bottles, a per-customer
+  setting would be needed. On-phone test; ships with 1.0.0+5.
+
 ## What's DONE — Customer: multi-day skip, edit/cancel a pending request (15 Dec 2026)
 
 Branch `feature/customer-request-edit-range`. The user reported a request
