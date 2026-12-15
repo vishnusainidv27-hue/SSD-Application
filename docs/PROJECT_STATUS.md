@@ -1183,15 +1183,14 @@ with no buttons and a highlighted note.
   old "Change to Delivered" button is gone). The header shows "N skipped, no
   milk". **A driver can no longer undo his own Not delivered mark**; Admin
   corrects it from Delivery tracking or the customer's calendar.
-- **Firestore rules (in `firebase/firestore.rules`, NOT yet deployed —
-  needs the user's OK):** delivery boys may read `subscriptions` and
+- **Firestore rules — deployed to `ssd-farm` on 15 Dec 2026 with the
+  user's OK:** delivery boys may read `subscriptions` and
   `deliveryExceptions` (any customer's: accepted, low-stakes — milk type,
   quantity, dates); may `get` a delivery row that doesn't exist yet; may list
   customers filtered on their own `assignedDeliveryBoyId`; and may **update**
   only rows already under their own id (before, any row), so building the day
   can't overwrite a co-worker's row. Old app versions keep working with these
-  rules. Until they are deployed, the new Delivery app's own build fails
-  quietly and the list falls back to the rows the Admin app made.
+  rules (the Play 1.0.0 (4) apps are unaffected).
 - **Tested on the real phone against a separate local test database**
   (Firebase emulators, `firebase/emulator/` — the live data was never
   touched): a separate "SSD Delivery TEST" app logged in as a test driver
