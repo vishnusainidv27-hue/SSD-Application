@@ -1186,8 +1186,22 @@ morning, 20 L buffalo evening, one bucket each).
   "20 L Bucket (B) 1", 0 bottles; his delivery cards show "in 1 bucket".
 - Release APKs rebuilt with this and copied to
   `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\`.
-- **Open:** deploy the rules change (customer can't change own packing;
-  needs the user's OK); Play upload after 1.0.0+4 is approved.
+- **Rules deployed** to ssd-farm on 18 Dec with the user's OK.
+
+## Release status, 18 Dec 2026 (version 1.0.0+5 sent for review)
+
+- 1.0.0+4 of all three apps was approved and is live (Customer and
+  Delivery published 14 Dec, Admin 17 Dec).
+- `develop` merged into `main` (bucket packing included); release AABs
+  built from `main` and copied to
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\play-upload\`.
+- Production releases **5 (1.0.0)** created for SSD Farm Admin, SSD Farm
+  Delivery and SSD Farm (Customer) with release notes, and **sent for
+  review** on 18 Dec (full rollout; managed publishing off, so each goes
+  live by itself once approved). The user drag-dropped each AAB (the
+  browser tool can't upload files over 10 MB).
+- **Open:** watch for approval or rejection in Play Console. Admin's
+  reviewer login ("Sign in details") must work, or it is rejected again.
 
 ## Release build 1.0.0+5 for checking (15 Dec 2026)
 
