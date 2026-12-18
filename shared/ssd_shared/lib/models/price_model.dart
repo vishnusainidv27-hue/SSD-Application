@@ -92,7 +92,8 @@ class PriceModel {
         'grade': grade,
         'ratePerLitre': ratePerLitre,
         'effectiveFrom': dayToTimestamp(effectiveFrom),
-        'effectiveTo': effectiveTo == null ? null : dayToTimestamp(effectiveTo!),
+        'effectiveTo':
+            effectiveTo == null ? null : dayToTimestamp(effectiveTo!),
         'changedBy': changedBy,
         'changedByName': changedByName,
       };

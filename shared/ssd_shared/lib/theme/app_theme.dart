@@ -43,7 +43,6 @@ class AppTheme {
     colorScheme: _colorScheme,
     scaffoldBackgroundColor: brandCream,
     visualDensity: VisualDensity.standard,
-
     appBarTheme: AppBarTheme(
       backgroundColor: brandNavy,
       foregroundColor: Colors.white,
@@ -65,23 +64,21 @@ class AppTheme {
       iconTheme: const IconThemeData(color: Colors.white),
       actionsIconTheme: const IconThemeData(color: Colors.white),
     ),
-
     cardTheme: CardThemeData(
       color: surfaceCream,
       elevation: 1,
       margin: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _colorScheme.outlineVariant.withValues(alpha: 0.4)),
+        side: BorderSide(
+            color: _colorScheme.outlineVariant.withValues(alpha: 0.4)),
       ),
     ),
-
     dividerTheme: DividerThemeData(
       color: _colorScheme.outlineVariant.withValues(alpha: 0.6),
       thickness: 1,
       space: 24,
     ),
-
     chipTheme: ChipThemeData(
       backgroundColor: brandNavy.withValues(alpha: 0.06),
       selectedColor: brandNavy,
@@ -96,14 +93,14 @@ class AppTheme {
       labelStyle: TextStyle(
         fontWeight: FontWeight.w500,
         color: WidgetStateColor.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? Colors.white : brandNavy,
+          (states) =>
+              states.contains(WidgetState.selected) ? Colors.white : brandNavy,
         ),
       ),
       side: BorderSide(color: _colorScheme.outlineVariant),
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     ),
-
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -111,7 +108,6 @@ class AppTheme {
         textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
-
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -120,14 +116,12 @@ class AppTheme {
         textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
-
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
-
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surfaceCream,
@@ -145,28 +139,25 @@ class AppTheme {
         borderSide: BorderSide(color: brandNavy, width: 2),
       ),
     ),
-
     listTileTheme: ListTileThemeData(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: brandNavy,
       contentTextStyle: const TextStyle(color: Colors.white),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-
     dialogTheme: DialogThemeData(
       backgroundColor: surfaceCream,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
-
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: surfaceCream,
       selectedIconTheme: IconThemeData(color: brandNavy),
-      selectedLabelTextStyle: TextStyle(color: brandNavy, fontWeight: FontWeight.w600),
+      selectedLabelTextStyle:
+          TextStyle(color: brandNavy, fontWeight: FontWeight.w600),
       indicatorColor: brandGold.withValues(alpha: 0.25),
     ),
   );

@@ -204,6 +204,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Delivery slots: each milk line is delivered in the Morning (default) or the Evening, and the customer can take both milk types in the same slot or split them across the two. Each line has its own quantity. Shown to Customer, Delivery Boy and Admin
 
+- Packing (added Dec 2026): every customer is a **Bottle** or **Bucket** customer, chosen by Admin on Add/Edit customer (Bottle by default; existing customers count as Bottle). A bottle customer's milk is packed in 1 L and 0.5 L bottles. A bucket customer's milk goes in **one bucket of exactly their quantity, per milk and per slot** (no fixed bucket sizes; e.g. 9 L buffalo in the morning = one 9 L bucket (B)), and is not counted in bottles. A bucket follows the day's quantity, so an approved quantity change changes that day's bucket. Prices and bills are unchanged (per litre). Admin's customer list tags bucket customers; the Delivery Boy App shows "in 1 bucket" on their delivery card; the Customer App shows it (read-only) on Profile. Only Admin changes it (enforced in the Firestore rules too)
 - Delivery shift (added Dec 2026): every customer has a shift, Morning or Evening, chosen by Admin on Add customer and editable on Edit customer. It is the customer's default slot: new milk lines start in it, and changing it moves all of the customer's milk lines to the new shift (a milk already taken in both slots is left as is). On Add/Edit customer, Admin picks the shift with Morning/Evening tabs and ticks the milk for that shift only (one milk list; the old separate Morning and Evening sections were replaced by the tabs). A customer who already took milk in both slots before shifts existed keeps it: their other-slot milk is shown under "Also delivered in the …" so it is never hidden, and unticking it removes it. New split customers are not set up any more. Today's and later planned deliveries follow the change; delivered and past days never change. Existing customers count as Morning, which matches their previous default, so their data is unaffected. Admin's customer list shows each customer's shift and can filter by it; the Customer App shows it (read-only) on the home header and profile. Only Admin changes it directly (enforced in the Firestore rules too). A customer can ask for the other shift from the Customer App (Profile → Delivery shift → Request …); the request goes to Admin's Approval Queue, the shift stays as it was until Admin approves, approving applies the same "move all milk lines" rule and refreshes today's and later deliveries, rejecting changes nothing, and the customer is notified either way. One pending shift request per customer at a time
 
 - Assign a default Delivery Boy / route to this customer
@@ -399,6 +400,10 @@ This directly implements the requested rule that any change must ask whether it 
 
 6.  Once Admin approves, the delivery plan updates automatically and the customer is notified; if rejected, the customer is notified with the Admin's note and the original plan continues.
 
+7.  A skip can cover several days in a row: the customer picks the first day and, optionally, the last day (up to 31 days). It is sent as one request (one record per day under a shared group id) and Admin approves or rejects the whole range at once, with one notification. A skip can be for one milk or both (Cow / Buffalo / Both, when the customer takes more than one) and for Morning, Evening or Both (default Both).
+
+8.  While a request is still pending, the customer can **Edit** it (withdraw and send again) or **Cancel** it (it is removed; an unanswered request never affected a delivery). Once Admin has answered, it can no longer be edited or cancelled and stays in the history.
+
 - Customer can view the status and history of all their past requests (Pending / Approved / Rejected).
 
 ## 5.6 Address & Profile
@@ -425,7 +430,14 @@ This directly implements the requested rule that any change must ask whether it 
 
 - Each entry shows: customer name, flat/floor/block, milk type, quantity, and a map/navigate button using the saved landmark/pin location
 
-- List automatically reflects Admin-approved skip/quantity changes for that date — the delivery boy always sees the final, correct quantity
+- A Call button on each entry opens the phone's dialer with the customer's number (asks which one if an alternate number is saved; says so if none is saved)
+
+- List automatically reflects Admin-approved skip/quantity changes for that date — the delivery boy always sees the final, correct quantity. The list is live: a change shows on the delivery boy's phone straight away, without reopening the app
+
+- The day's list is ready from 12 AM: the Delivery Boy App builds it itself when it opens, when it comes back to the front, and at midnight while open, so it does not depend on Admin opening the Admin app (Spark has no scheduled jobs)
+
+- A skipped day (by the customer's approved request or by Admin) and a row already marked Not delivered stay on the list, with a highlighted note (gold "No milk today. Do not deliver." / red "Not delivered today" with the reason) and no buttons; the header counts skipped rows separately
+- A driver who marks a delivery by mistake taps **Change** on the card: switch Delivered ↔ Not delivered (with reason) or undo back to not marked yet (today's list only; Admin corrects past days)
 
 - Search/filter the day's list by society or customer name
 
@@ -450,6 +462,19 @@ This directly implements the requested rule that any change must ask whether it 
 ## 6.5 Offline Support
 
 - Local caching so the delivery boy can mark deliveries even with a weak signal in a basement/society with poor network; entries auto-sync once connectivity returns
+
+## 6.6 Bottle Packing (menu drawer)
+
+- The app has a menu drawer: Today's deliveries, **Bottle packing**, Summary, Log out
+- Bottle packing shows, for **Tomorrow** (default) or Today, from the final delivery list (rows already made, with Admin's changes, plus the plan with approved requests for customers without a row yet; skipped deliveries not counted):
+  - litres per milk (C = Cow, B = Buffalo) for bottle customers, each bucket customer by name (e.g. "B (Sagar Patel) - 9"), and total milk
+  - bottles per milk (bottle customers only): whole litres in 1 L bottles, the rest in 0.5 L bottles (rounded up)
+  - buckets per milk (bucket customers only), grouped by size, e.g. "9 L Bucket (B) - 1"
+  - total 1 L, 0.5 L and all bottles, and total buckets
+  - there are no 6 L bottles any more (Dec 2026): the automatic "6 L or more → 6 L bottles" rule was replaced by bucket customers
+- Slot-wise: **Morning** (default) or **Evening**; the two slots are never added together, since each is packed separately
+- Refresh and the Today / Tomorrow switch reload the latest list
+- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW MORNING … TOTAL BUCKETS - 1")
 
 # 7. Cross-Cutting / Common Features
 

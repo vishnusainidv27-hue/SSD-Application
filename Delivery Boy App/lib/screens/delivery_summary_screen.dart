@@ -54,8 +54,8 @@ class _DeliverySummaryScreenState extends State<DeliverySummaryScreen> {
     final results = <_DaySummary>[];
     for (var i = 0; i < _historyDays; i++) {
       final date = today.subtract(Duration(days: i));
-      final deliveries =
-          await widget.firestoreService.getDeliveriesForDate(widget.deliveryBoyId, date);
+      final deliveries = await widget.firestoreService
+          .getDeliveriesForDate(widget.deliveryBoyId, date);
       results.add(_DaySummary(date, deliveries));
     }
     return results;
@@ -91,7 +91,8 @@ class _DeliverySummaryScreenState extends State<DeliverySummaryScreen> {
                 const SizedBox(height: 8),
                 Text(
                   litres.entries
-                      .map((e) => '${_milkLabel(e.key)}: ${e.value.toStringAsFixed(1)} L')
+                      .map((e) =>
+                          '${_milkLabel(e.key)}: ${e.value.toStringAsFixed(1)} L')
                       .join(' · '),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -133,7 +134,7 @@ class _DeliverySummaryScreenState extends State<DeliverySummaryScreen> {
             return const EmptyState(
               icon: Icons.error_outline,
               message: 'Could not load your summary. Check your '
-                    'connection and try again.',
+                  'connection and try again.',
             );
           }
           if (!snapshot.hasData) {

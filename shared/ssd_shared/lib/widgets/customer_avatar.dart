@@ -7,19 +7,25 @@ import '../theme/app_theme.dart';
 /// identity is shown: the Customer App's own home/profile screens, and
 /// Admin's customer list.
 class CustomerAvatar extends StatelessWidget {
-  const CustomerAvatar({super.key, required this.customer, required this.radius});
+  const CustomerAvatar(
+      {super.key, required this.customer, required this.radius});
 
   final CustomerModel customer;
   final double radius;
 
   @override
   Widget build(BuildContext context) {
-    final initial = customer.name.trim().isEmpty ? '?' : customer.name.trim()[0].toUpperCase();
+    final initial = customer.name.trim().isEmpty
+        ? '?'
+        : customer.name.trim()[0].toUpperCase();
     return CircleAvatar(
       radius: radius,
       backgroundColor: AppTheme.brandNavy,
       child: Text(initial,
-          style: TextStyle(color: Colors.white, fontSize: radius * 0.6, fontWeight: FontWeight.w700)),
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: radius * 0.6,
+              fontWeight: FontWeight.w700)),
     );
   }
 }

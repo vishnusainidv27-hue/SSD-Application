@@ -16,6 +16,8 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform);
+    // Test builds only (--dart-define=SSD_EMULATOR_HOST=...): local emulator.
+    await useEmulatorIfRequested();
   } catch (e) {
     firebaseError = e;
   }

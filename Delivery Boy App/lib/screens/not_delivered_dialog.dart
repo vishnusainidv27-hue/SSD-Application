@@ -47,7 +47,8 @@ class _NotDeliveredDialogState extends State<NotDeliveredDialog> {
               border: OutlineInputBorder(),
             ),
             items: [
-              for (final r in _reasons) DropdownMenuItem(value: r, child: Text(r)),
+              for (final r in _reasons)
+                DropdownMenuItem(value: r, child: Text(r)),
             ],
             onChanged: (v) => setState(() => _reason = v ?? _reason),
           ),

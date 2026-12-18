@@ -46,7 +46,8 @@ class FirestoreService {
   /// has no substring search).
   Stream<List<CustomerModel>> watchCustomers() {
     return _db.collection(_customers).orderBy('name').snapshots().map(
-          (snap) => [for (final doc in snap.docs) CustomerModel.fromFirestore(doc)],
+          (snap) =>
+              [for (final doc in snap.docs) CustomerModel.fromFirestore(doc)],
         );
   }
 
@@ -55,6 +56,41 @@ class FirestoreService {
     return doc.exists ? CustomerModel.fromFirestore(doc) : null;
   }
 
+  /// Customers assigned to [deliveryBoyId]. A single equality filter on
+  /// `assignedDeliveryBoyId`, which is exactly what the Firestore rule lets a
+  /// delivery boy list.
+  Query<Map<String, dynamic>> _customersForDeliveryBoyQuery(
+          String deliveryBoyId) =>
+      _db
+          .collection(_customers)
+          .where('assignedDeliveryBoyId', isEqualTo: deliveryBoyId);
+
+  /// One-shot read of [_customersForDeliveryBoyQuery] — used to build the
+  /// delivery boy's day and the Bottle packing sheet. Asks the server
+  /// explicitly: the Delivery Boy App keeps a live listener on this same
+  /// query, and a plain get() can then be answered from that listener's
+  /// local copy, which was seen to lag (a customer added or switched off did
+  /// not show on refresh). Falls back to the local copy when offline.
+  Future<List<CustomerModel>> getCustomersForDeliveryBoy(
+      String deliveryBoyId) async {
+    final query = _customersForDeliveryBoyQuery(deliveryBoyId);
+    QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await query.get(const GetOptions(source: Source.server));
+    } on FirebaseException catch (e) {
+      if (e.code != 'unavailable') rethrow;
+      snap = await query.get(const GetOptions(source: Source.cache));
+    }
+    return [for (final doc in snap.docs) CustomerModel.fromFirestore(doc)];
+  }
+
+  /// Live version of [getCustomersForDeliveryBoy], so the Delivery Boy App's
+  /// list shows a changed address or name straight away.
+  Stream<List<CustomerModel>> watchCustomersForDeliveryBoy(
+          String deliveryBoyId) =>
+      _customersForDeliveryBoyQuery(deliveryBoyId).snapshots().map((snap) =>
+          [for (final doc in snap.docs) CustomerModel.fromFirestore(doc)]);
+
   /// Live view of one customer, e.g. so the Customer App shows a new shift
   /// as soon as Admin approves it.
   Stream<CustomerModel?> watchCustomer(String id) => _db
@@ -62,7 +98,6 @@ class FirestoreService {
       .doc(id)
       .snapshots()
       .map((doc) => doc.exists ? CustomerModel.fromFirestore(doc) : null);
-
 
   /// One-shot read of every customer — used by [DeliveryPlanningService],
   /// which needs the whole list rather than a live view.
@@ -84,7 +119,8 @@ class FirestoreService {
   /// (Admin-only pricing concept — see [PriceModel.grade]). Used to target a
   /// price-change notification precisely, since two customers on the same
   /// milk type can now be on different grades paying different rates.
-  Future<List<String>> customerIdsForGrade(MilkType milkType, String grade) async {
+  Future<List<String>> customerIdsForGrade(
+      MilkType milkType, String grade) async {
     final snap = await _db
         .collection(_subscriptions)
         .where('milkType', isEqualTo: milkType.name)
@@ -92,7 +128,8 @@ class FirestoreService {
         .where('active', isEqualTo: true)
         .get();
     return [
-      for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc).customerId,
+      for (final doc in snap.docs)
+        SubscriptionModel.fromFirestore(doc).customerId,
     ];
   }
 
@@ -103,8 +140,9 @@ class FirestoreService {
         .collection(_subscriptions)
         .where('customerId', isEqualTo: customerId)
         .snapshots()
-        .map((snap) =>
-            [for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc)]);
+        .map((snap) => [
+              for (final doc in snap.docs) SubscriptionModel.fromFirestore(doc)
+            ]);
   }
 
   /// Writes the customer profile (id = the customer's Auth uid, from
@@ -232,7 +270,8 @@ class FirestoreService {
     batch.delete(_db.collection(_customers).doc(uid));
     for (final type in MilkType.values) {
       for (final slot in DeliverySlot.values) {
-        batch.delete(_db.collection(_subscriptions)
+        batch.delete(_db
+            .collection(_subscriptions)
             .doc(SubscriptionModel.idFor(uid, type, slot)));
       }
     }
@@ -240,6 +279,18 @@ class FirestoreService {
   }
 
   // ------------------------------------------------------ delivery exceptions
+
+  /// One-shot read of [customerId]'s requests, from the server when online
+  /// (a live listener's first event can be an old cached copy).
+  Future<List<DeliveryExceptionModel>> getExceptions(String customerId) async {
+    final snap = await _db
+        .collection(_exceptions)
+        .where('customerId', isEqualTo: customerId)
+        .get();
+    return [
+      for (final doc in snap.docs) DeliveryExceptionModel.fromFirestore(doc),
+    ]..sort((a, b) => a.date.compareTo(b.date));
+  }
 
   /// Live list of one customer's delivery exceptions, soonest first. Filtered
   /// by customer only and sorted here, so no composite index is needed.
@@ -284,6 +335,59 @@ class FirestoreService {
       ...request.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Sends several requests at once (one per day of a multi-day skip) under a
+  /// shared `groupId`, all in one write, so they arrive together or not at
+  /// all. A single request is sent without a group.
+  Future<void> submitRequests(List<DeliveryExceptionModel> requests) {
+    assert(requests.isNotEmpty &&
+        requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    final groupId =
+        requests.length > 1 ? _db.collection(_exceptions).doc().id : null;
+    for (final r in requests) {
+      batch.set(_db.collection(_exceptions).doc(), {
+        ...r.toMap(),
+        if (groupId != null) 'groupId': groupId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return batch.commit();
+  }
+
+  /// The customer withdraws requests Admin hasn't answered yet (sent by
+  /// mistake). Deleted, not kept: an unanswered request has no effect on any
+  /// delivery. Fails (permission denied) if Admin already answered one.
+  Future<void> cancelRequests(List<DeliveryExceptionModel> requests) {
+    assert(requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    for (final r in requests) {
+      batch.delete(_db.collection(_exceptions).doc(r.id));
+    }
+    return batch.commit();
+  }
+
+  /// The customer edits unanswered requests: the old ones are withdrawn and
+  /// the new ones sent, in one write.
+  Future<void> replaceRequests(List<DeliveryExceptionModel> old,
+      List<DeliveryExceptionModel> replacement) {
+    assert(old.every((r) => r.status == ExceptionStatus.pending) &&
+        replacement.isNotEmpty);
+    final batch = _db.batch();
+    for (final r in old) {
+      batch.delete(_db.collection(_exceptions).doc(r.id));
+    }
+    final groupId =
+        replacement.length > 1 ? _db.collection(_exceptions).doc().id : null;
+    for (final r in replacement) {
+      batch.set(_db.collection(_exceptions).doc(), {
+        ...r.toMap(),
+        if (groupId != null) 'groupId': groupId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return batch.commit();
   }
 
   /// Live queue of every customer's pending requests, oldest first — Admin's
@@ -336,6 +440,47 @@ class FirestoreService {
     _addNotification(
       batch: batch,
       targetUserRef: request.customerId,
+      type: approve ? 'requestApproved' : 'requestRejected',
+      message: approve
+          ? 'Admin approved $what.'
+          : 'Admin rejected $what.${note == null || note.isEmpty ? '' : ' Note: $note'}',
+    );
+    return batch.commit();
+  }
+
+  /// Admin answers a group of requests (a multi-day skip) at once: every
+  /// request gets the same decision, and the customer gets one notification
+  /// for the whole group instead of one per day.
+  Future<void> respondToRequests({
+    required List<DeliveryExceptionModel> requests,
+    required bool approve,
+    required String adminUid,
+    String? note,
+  }) {
+    if (requests.length == 1) {
+      return respondToRequest(
+          request: requests.single,
+          approve: approve,
+          adminUid: adminUid,
+          note: note);
+    }
+    assert(requests.every((r) => r.status == ExceptionStatus.pending));
+    final batch = _db.batch();
+    for (final r in requests) {
+      batch.update(_db.collection(_exceptions).doc(r.id), {
+        'status':
+            (approve ? ExceptionStatus.approved : ExceptionStatus.rejected)
+                .name,
+        'approvedBy': adminUid,
+        'note': note,
+      });
+    }
+    final dates = [for (final r in requests) r.date]..sort();
+    final what = 'your request to skip delivery from ${_ymd(dates.first)} '
+        'to ${_ymd(dates.last)} (${dates.length} days)';
+    _addNotification(
+      batch: batch,
+      targetUserRef: requests.first.customerId,
       type: approve ? 'requestApproved' : 'requestRejected',
       message: approve
           ? 'Admin approved $what.'
@@ -515,7 +660,10 @@ class FirestoreService {
   }) {
     final batch = _db.batch();
     _addNotification(
-        batch: batch, targetUserRef: targetUserRef, type: type, message: message);
+        batch: batch,
+        targetUserRef: targetUserRef,
+        type: type,
+        message: message);
     return batch.commit();
   }
 
@@ -528,7 +676,8 @@ class FirestoreService {
   }) {
     final batch = _db.batch();
     for (final ref in targetUserRefs) {
-      _addNotification(batch: batch, targetUserRef: ref, type: type, message: message);
+      _addNotification(
+          batch: batch, targetUserRef: ref, type: type, message: message);
     }
     return batch.commit();
   }
@@ -660,7 +809,8 @@ class FirestoreService {
   Stream<List<DeliveryModel>> watchAllDeliveriesForDate(DateTime date) {
     return _db
         .collection(_deliveries)
-        .where('date', isEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(date)))
+        .where('date',
+            isEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(date)))
         .snapshots()
         .map(_visibleDeliveries);
   }
@@ -693,6 +843,16 @@ class FirestoreService {
         .set(delivery.toMap(markStatus: true));
   }
 
+  /// Undoes a delivery boy's mark: the row goes back to `pending` (buttons
+  /// show again), its remark and `markedAt` are cleared. Merged, so every
+  /// other field on the row (grade, adminEdited, ...) is kept.
+  Future<void> unmarkDelivery(DeliveryModel delivery) =>
+      _db.collection(_deliveries).doc(delivery.id).set({
+        'status': DeliveryStatus.pending.name,
+        'remark': null,
+        'markedAt': FieldValue.delete(),
+      }, SetOptions(merge: true));
+
   // -------------------------------------------------------------- payments
 
   /// Live payment history for one customer, newest first — Customer App's
@@ -703,7 +863,9 @@ class FirestoreService {
         .where('customerId', isEqualTo: customerId)
         .snapshots()
         .map((snap) {
-      final list = [for (final doc in snap.docs) PaymentModel.fromFirestore(doc)];
+      final list = [
+        for (final doc in snap.docs) PaymentModel.fromFirestore(doc)
+      ];
       list.sort((a, b) => b.date.compareTo(a.date));
       return list;
     });
@@ -750,8 +912,12 @@ class FirestoreService {
       DateTime from, DateTime to) async {
     final snap = await _db
         .collection(_deliveries)
-        .where('date', isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
-        .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
+        .where('date',
+            isGreaterThanOrEqualTo:
+                PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
+        .where('date',
+            isLessThanOrEqualTo:
+                PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
         .get();
     return _visibleDeliveries(snap);
   }
@@ -762,8 +928,12 @@ class FirestoreService {
       DateTime from, DateTime to) async {
     final snap = await _db
         .collection(_payments)
-        .where('date', isGreaterThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
-        .where('date', isLessThanOrEqualTo: PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
+        .where('date',
+            isGreaterThanOrEqualTo:
+                PriceModel.dayToTimestamp(PriceModel.dateOnly(from)))
+        .where('date',
+            isLessThanOrEqualTo:
+                PriceModel.dayToTimestamp(PriceModel.dateOnly(to)))
         .get();
     return [for (final doc in snap.docs) PaymentModel.fromFirestore(doc)];
   }
@@ -784,5 +954,4 @@ class FirestoreService {
     final snap = await _db.collection(_bills).get();
     return [for (final doc in snap.docs) BillModel.fromFirestore(doc)];
   }
-
 }

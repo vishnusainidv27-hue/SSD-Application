@@ -140,6 +140,12 @@ Companion docs in this same `docs/` folder:
 
 ---
 
+- **Testing against the local Firebase emulators from the phone (15 Dec
+  2026):** `adb reverse` opens but never reaches the PC here, and the
+  emulators by default listen on 127.0.0.1 only. Fix: `host: "::"` in
+  `firebase.json` (all addresses) and point the app at the PC's Wi-Fi IP
+  (`SSD_EMULATOR_HOST=192.168.1.4`). See `firebase/emulator/README.md`.
+
 ## What's DONE — Phase 1 (Foundation & Login) ✅ tested end-to-end on a real phone
 
 - Firebase project `ssd-farm` created (Spark plan); Authentication
@@ -1144,6 +1150,233 @@ every day's milk. They also said **do not delete anything**.
   Those features still need explicit on-device confirmation.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
+
+## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
+
+Branch `feature/customer-bucket-packing`. The user asked for a bucket option:
+a bucket customer's milk goes in one bucket of exactly their quantity
+instead of bottles, and the packing sheet counts it that way. Their only
+bucket customer today is **Sagar Patel** (Flat 101, Floor 1: 9 L buffalo
+morning, 20 L buffalo evening, one bucket each).
+- **Decisions (user, 18 Dec):** bucket size = the exact quantity (no fixed
+  sizes); each bucket is shown with its milk, "9 L Bucket (B)"; the
+  automatic 6 L bottle rule is removed (it existed for Sagar Patel).
+- **Shared:** `PackingType` (bottle / bucket, missing = bottle);
+  `CustomerModel.packing` (`packing` field); `BottlePacking` rewritten:
+  `PackingLine.bucket`, buckets per milk grouped by size, bucket customers
+  listed by name in the litres part, `TOTAL BUCKETS` in the text, no 6 L.
+- **Admin:** Add/Edit customer has a Packing picker (Bottle / Bucket) under
+  Delivery shift; Customers list shows "Bucket".
+- **Delivery:** card shows "· in 1 bucket"; Bottle packing page shows
+  buckets per milk and total buckets.
+- **Customer:** Profile shows Packing (read-only).
+- **Rules:** a customer can't change their own `packing` (missing =
+  bottle, like `shift`). Emulator checks 18/18. **Not deployed yet (needs
+  the user's OK).** The live apps' profile save uses `update`, so it never
+  removes the field.
+- **Bills/prices:** unchanged (per litre).
+- **Live data change (user-confirmed):** the bucket customer is saved as
+  **"H-968G 1st Floor"**, Railway Colony (final address "H-968G, Sagar
+  Patel, Railway Colony"; buffalo 9 L morning, 20 L evening). Set to
+  Bucket with the new Admin app on 18 Dec; nothing else changed.
+- **Phone test (release 1.0.0+5 on the user's Redmi, live data):** Admin
+  form shows Packing; list shows "Buffalo · Evening shift · Bucket";
+  Delivery packing for tomorrow morning: B (H-968G 1st Floor) 9 L,
+  "9 L Bucket (B) 1", Total buckets 1, his milk not in bottles; evening:
+  "20 L Bucket (B) 1", 0 bottles; his delivery cards show "in 1 bucket".
+- Release APKs rebuilt with this and copied to
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\`.
+- **Open:** deploy the rules change (customer can't change own packing;
+  needs the user's OK); Play upload after 1.0.0+4 is approved.
+
+## Release build 1.0.0+5 for checking (15 Dec 2026)
+
+- `develop` now has everything (Bottle packing merged); all three apps
+  bumped to **1.0.0+5**.
+- Release APKs (live Firebase, release-signed) installed on the user's
+  Redmi over the existing apps (data and logins kept; versionCode 5
+  confirmed) and copied for sharing to
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\` (Customer, Delivery,
+  Admin). Not uploaded to Play: 1.0.0+4 is still in review.
+- Test apps removed from the phone; local emulator stopped.
+- **Open:** the Bottle packing refresh fix is checked on the user's
+  phone with this build (the emulator re-check was blocked by the PC's
+  Wi-Fi being "Public" on a new network); the 6 L rule decision.
+
+## What's DONE — Delivery Boy App: menu drawer and Bottle packing page (15 Dec 2026)
+
+Branch `feature/delivery-bottle-packing`. The user asked for a page that
+shows the day's packing sheet (litres per milk, 1 L / 0.5 L / 6 L bottles)
+in the format they share on WhatsApp.
+- **Menu drawer** on the main screen: Today's deliveries, Bottle packing,
+  Summary, Log out (Summary and Log out moved out of the app bar; the
+  notification bell and ad privacy button stay there).
+- **Bottle packing** (`bottle_packing_screen.dart`): Tomorrow (default) or
+  Today; **slot-wise, Morning or Evening, never both together** (user
+  request: packing is done per slot; Morning is the default, the heading
+  reads "Total for tomorrow morning" and the copied text matches); litres
+  per milk, 6 L orders by customer, total; bottles per milk and totals;
+  "Copy as text" in the shop format. Refresh and the Today / Tomorrow
+  switch reload from the server (the page keeps its own load state; a
+  `FutureBuilder` version kept showing the first result after refresh on
+  the phone, and an older load can no longer overwrite a newer one).
+- **Shared:** `getCustomersForDeliveryBoy` reads the server first (cache
+  only when offline), so a customer Admin just paused or re-activated is
+  counted correctly.
+- **Shared:** `utils/bottle_packing.dart` (`BottlePacking.from`, rules: 6 L
+  or more → 6 L bottles by customer, leftover and everything else → whole
+  litres in 1 L, rest in 0.5 L rounded up; `toText`);
+  `DeliveryPlanningService.finalDayForDeliveryBoy` (existing rows win, the
+  plan fills customers without a row; writes nothing).
+- **Rules:** none needed (reads only what the driver already may).
+- **Tests:** shared 143 (5 new, incl. the user's sample sheet: 8 L cow,
+  22.5 L buffalo, one 6 L → 24 × 1 L, 13 × 0.5 L, 37 bottles, 1 × 6 L);
+  Delivery 9 pass; analyze clean. The user's sample said "TOTAL MILK -
+  37.5" but its lines add to 36.5; the page adds them up itself.
+- **Open (decision):** the 6 L rule is automatic by quantity (any order of
+  6 L or more); if only some customers get 6 L bottles, a per-customer
+  setting would be needed. Ships with 1.0.0+5.
+- **Phone test (15 Dec, TEST app against the local emulator, live data
+  untouched):** drawer and page open; tomorrow morning 1.5 L cow + 2 L
+  buffalo = 3.5 L (1×1 L + 1×0.5 L cow, 2×1 L buffalo); a 6 L test
+  customer shows as "B (Sagar Test) 6 L", total 9.5 L; Evening shows only
+  the evening line (1 L cow). Refresh re-check after the reload fix: see
+  below.
+
+## What's DONE — Customer: multi-day skip, edit/cancel a pending request (15 Dec 2026)
+
+Branch `feature/customer-request-edit-range`. The user reported a request
+sent by mistake could not be edited or cancelled, and skipping 2-3 days
+needed one request per day.
+- **Customer App, Change / skip delivery:** a skip takes a first day and an
+  optional last day (up to 31 days) and is sent as one request. Pending
+  requests show **Edit** and **Cancel request**; answered ones don't. A
+  multi-day skip shows as one entry ("Tue 16-Dec to Thu, 18-Dec-2026 (3
+  days)").
+- **Bug fixed:** a customer skip used to be saved as a *morning-only* skip
+  for all milk (the milk and slot pickers were hidden, and the slot
+  defaulted to Morning), so an evening delivery still went out and a
+  customer with cow and buffalo could not skip just one. The skip form now
+  shows **Milk** (Cow / Buffalo / Both — the picker appears when the
+  customer takes more than one milk) and **Morning / Evening / Both**
+  (default Both), like the quantity form. Planner tests added: a cow-only
+  skip still delivers buffalo; a pending skip changes nothing.
+- **Shared:** `DeliveryExceptionModel.groupId`; `groupRequests()`;
+  `FirestoreService.submitRequests`, `cancelRequests`, `replaceRequests`
+  (edit = withdraw + send, one batch), `respondToRequests` (one decision
+  and one notification for a whole group). Stored one record per day, so
+  the planner, the driver's app and old Admin builds need no change (old
+  Admin builds just list each day separately).
+- **Admin App, Approval queue:** a multi-day skip is one card; Approve /
+  Reject answers every day of it.
+- **Firestore rules:** a customer may delete their own request while it is
+  `pending` (cancel / edit); still never update or approve it. Emulator
+  checks 16/16. **Deployed to `ssd-farm` on 15 Dec 2026 with the user's
+  OK.**
+- **Customer App test build:** `--android-project-arg ssdTest=true` on a
+  debug build installs a separate "SSD Customer TEST" app
+  (`com.ssdfarm.customer.test`, debug-only google-services.json), same as
+  the Delivery Boy App, so on-phone tests never replace the real app.
+- **Tests:** shared 138 (7 new), Customer 6, Admin 16 pass; all apps
+  analyze clean.
+- **Open:** on-phone test (ships with 1.0.0+5).
+
+## What's DONE — Driver can change or undo a mark (15 Dec 2026)
+
+Branch `fix/delivery-boy-change-status`. The user reported a driver who
+marks a delivery by mistake had no way to fix it.
+- **Delivery Boy App:** a Delivered or Not delivered card now has a
+  **Change** button. It opens a sheet offering the other status (Not
+  delivered still asks for the reason) and **Undo: not marked yet**, which
+  puts the row back to pending so the Delivered / Not delivered buttons show
+  again. Skipped days still have no buttons (that is the customer's or
+  Admin's decision). Only today's list is shown, so only today can be
+  changed; Admin still corrects past days.
+- **Shared:** new `FirestoreService.unmarkDelivery` (merge write: status
+  pending, remark cleared, `markedAt` deleted, other fields kept). The
+  driver's mark now also keeps the row's price `grade` (it used to reset it
+  to the default when marking).
+- **Rules:** no change needed; the deployed update rule already lets a
+  driver change only his own rows. Emulator checks now 12/12 (added: undo
+  own mark allowed, undo another driver's mark denied).
+- **Tests:** shared 131 pass (1 new: mark, change, undo back to pending).
+- **Open:** on-phone test of the Change button with the TEST app (blocked
+  until the MIUI "Install via USB" prompt is tapped); ships with 1.0.0+5.
+
+## What's DONE — Delivery Boy App builds its own day at 12 AM; live list; skip notes (15 Dec 2026)
+
+Branch `fix/delivery-boy-live-day`. Asked for: the fixed milk (quantity) must
+be on the delivery boy's list for each day from 12 AM; changes must show on his
+phone at once; a skipped / cancelled / not-delivered delivery must still show,
+with no buttons and a highlighted note.
+
+- **Why it was missing before:** the day's rows were only created by the
+  Admin app (on login/open, Delivery tracking, or saving a customer). If Admin
+  didn't open the app after midnight, the driver had no rows for the day.
+- **`DeliveryPlanningService.generateTodayForDeliveryBoy(boyId)`** (shared):
+  creates the boy's missing rows for today from his own customers
+  (`FirestoreService.getCustomersForDeliveryBoy`), their subscriptions and
+  requests (`getExceptions`, a server read, not a possibly-stale listener) and
+  prices. Existing rows are never touched (a row under another boy counts as
+  existing, via permission-denied). The row-planning code is shared with
+  `generateDeliveries` (`_plannedRows`, `_createAll`). 3 new tests
+  (`delivery_boy_generation_test.dart`): own active customers only, approved
+  skip → skipped 0 L row, a marked row is never overwritten.
+- **Delivery Boy App `DailyDeliveryListScreen`:** builds the day on open, on
+  coming back to the front (if the date changed or the last build is over 15
+  min old) and by a timer just after 12 AM, and then switches the list to the
+  new date (before, a list left open overnight kept showing yesterday).
+  Customers are now a live listener (`watchCustomersForDeliveryBoy`) joined to
+  the live rows, instead of one `get()` per row on every change, so updates
+  show at once without the loading spinner.
+- **Skipped / not delivered:** no buttons. Skipped: gold border and tint, "no
+  milk" in place of the litres, and a note "No milk today. Do not deliver.".
+  Not delivered: red note with the reason. Delivered: green chip only (the
+  old "Change to Delivered" button is gone). The header shows "N skipped, no
+  milk". (Superseded the same day: see "Driver can change or undo a mark"
+  below.)
+- **Firestore rules — deployed to `ssd-farm` on 15 Dec 2026 with the
+  user's OK:** delivery boys may read `subscriptions` and
+  `deliveryExceptions` (any customer's: accepted, low-stakes — milk type,
+  quantity, dates); may `get` a delivery row that doesn't exist yet; may list
+  customers filtered on their own `assignedDeliveryBoyId`; and may **update**
+  only rows already under their own id (before, any row), so building the day
+  can't overwrite a co-worker's row. Old app versions keep working with these
+  rules (the Play 1.0.0 (4) apps are unaffected).
+- **Tested on the real phone against a separate local test database**
+  (Firebase emulators, `firebase/emulator/` — the live data was never
+  touched): a separate "SSD Delivery TEST" app logged in as a test driver
+  with no rows for the day; the app built today's list itself (A 2 L, B
+  skipped with the gold note, C 1.5 L; inactive and other-driver customers
+  hidden; rows priced 60/70). Tapping Delivered worked; a Not delivered mark
+  and a new customer written from outside appeared live within seconds. The
+  10 rule checks in `seed_and_check.py` pass (own customers only, no overwrite
+  of another driver's row, …). Not device-tested: the switch at 12 AM itself
+  (code path = the same build, then a new date). Fixed during the test: the
+  skipped card's see-through tint looked grey; now a solid light gold.
+- **Test tooling added:** `useEmulatorIfRequested()` in all three apps
+  (only with `--dart-define=SSD_EMULATOR_HOST=…`; release builds unchanged);
+  debug-only cleartext in each app's `src/debug` manifest; Delivery Boy App
+  `ssdTest` gradle flag → separate `com.ssdfarm.delivery.test` app ("SSD
+  Delivery TEST") with a debug-only `google-services.json` entry for it;
+  emulator ports in `firebase.json`.
+- **Call customer button** on each delivery card (next to Navigate): opens
+  the dialer with the number filled in (`tel:`, no call permission needed);
+  with an alternate number, a sheet asks which one; with none, a message says
+  so. `DIAL tel:` added to the manifest `<queries>`. **Tested on the phone**
+  (test app + local test database): one number → dialer opened with it
+  prefilled; two numbers → picker, the alternate reached the dialer; none →
+  the message. Nothing was actually called. The phone has two dialer apps, so
+  Android asks which one (phone setting, not the app).
+- **Delivery list scrolls as one list** (header, search and slot filters
+  scroll away with the cards): in landscape the pinned header left almost no
+  room for the cards. The number picker also scrolls now (it overflowed in
+  landscape).
+- **Left open:** if the phone is off/closed all night, the list is built the
+  moment the driver opens the app (a closed app can't run at 12 AM without a
+  server). A customer's *pending* (not yet approved) skip request does not
+  show to the driver — milk still goes until Admin approves (Requirements
+  §5.5). Ships with the next Play update (1.0.0 (5)); 1.0.0 (4) is in review.
 
 ## What's DONE — every customer defaults to the one delivery boy; lists built on Admin start (11 Dec 2026)
 

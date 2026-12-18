@@ -46,3 +46,7 @@ firebase-debug.log
 
 # Kotlin compiler session files (created during Gradle builds)
 .kotlin/
+
+# Local emulator test runs
+firebase/*-debug.log
+__pycache__/
