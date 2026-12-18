@@ -34,9 +34,9 @@ enum _Slot {
 }
 
 class _Data {
-  _Data(this.rows, this.names);
+  _Data(this.rows, this.customers);
   final List<DeliveryModel> rows;
-  final Map<String, String> names;
+  final Map<String, CustomerModel> customers;
 }
 
 class _BottlePackingScreenState extends State<BottlePackingScreen> {
@@ -70,7 +70,7 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
         await planning.finalDayForDeliveryBoy(widget.deliveryBoyId, day: _date);
     final customers = await widget.firestoreService
         .getCustomersForDeliveryBoy(widget.deliveryBoyId);
-    return _Data(rows, {for (final c in customers) c.id: c.name});
+    return _Data(rows, {for (final c in customers) c.id: c});
   }
 
   Future<void> _reload() async {
@@ -101,7 +101,9 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
               d.quantityLitres > 0 &&
               d.timeSlot == _slot.slot)
             PackingLine(
-              customerName: data.names[d.customerId] ?? 'Customer',
+              customerName: data.customers[d.customerId]?.name ?? 'Customer',
+              bucket:
+                  data.customers[d.customerId]?.packing == PackingType.bucket,
               milkType: d.milkType,
               litres: d.quantityLitres,
             ),
@@ -213,10 +215,9 @@ class _Sheet extends StatelessWidget {
   final BottlePacking packing;
   final String heading;
 
-  static String _l(double v) =>
-      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
-  static String _milk(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
-  static String _code(MilkType t) => t == MilkType.cow ? 'C' : 'B';
+  static const _l = BottlePacking.litresText;
+  static const _milk = BottlePacking.milkName;
+  static const _code = BottlePacking.code;
 
   Future<void> _copy(BuildContext context) async {
     await Clipboard.setData(
@@ -232,6 +233,12 @@ class _Sheet extends StatelessWidget {
     final milks = [
       for (final t in MilkType.values)
         if (packing.byMilk[t]!.bottles > 0) t,
+    ];
+    final packedMilks = [
+      for (final t in MilkType.values)
+        if (packing.byMilk[t]!.bottles > 0 ||
+            packing.byMilk[t]!.bucketCount > 0)
+          t,
     ];
     Widget row(String label, String value, {bool bold = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -272,7 +279,7 @@ class _Sheet extends StatelessWidget {
           for (final t in milks)
             row('${_code(t)} (${_milk(t)} milk)',
                 '${_l(packing.byMilk[t]!.litres)} L'),
-          for (final b in packing.bigBottles)
+          for (final b in packing.bucketLines)
             row('${_code(b.milkType)} (${b.customerName})',
                 '${_l(b.litres)} L'),
           const Divider(),
@@ -283,13 +290,18 @@ class _Sheet extends StatelessWidget {
           child:
               SectionHeader('Bottle packing', icon: Icons.inventory_2_outlined),
         ),
-        for (final t in milks)
+        for (final t in packedMilks)
           card([
             Text('${_milk(t)} milk (${_code(t)})',
                 style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.xs),
-            row('1 L bottles', '${packing.byMilk[t]!.oneLitre}'),
-            row('0.5 L bottles', '${packing.byMilk[t]!.halfLitre}'),
+            if (packing.byMilk[t]!.bottles > 0) ...[
+              row('1 L bottles', '${packing.byMilk[t]!.oneLitre}'),
+              row('0.5 L bottles', '${packing.byMilk[t]!.halfLitre}'),
+            ],
+            for (final size in packing.byMilk[t]!.bucketSizes)
+              row(BottlePacking.bucketLabel(size, t),
+                  '${packing.byMilk[t]!.buckets[size]}'),
           ]),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -300,9 +312,9 @@ class _Sheet extends StatelessWidget {
           row('0.5 L bottles', '${packing.halfLitreBottles}'),
           const Divider(),
           row('Total bottles', '${packing.smallBottles}', bold: true),
-          if (packing.bigBottleCount > 0) ...[
+          if (packing.bucketCount > 0) ...[
             const Divider(),
-            row('6 L bottles', '${packing.bigBottleCount}', bold: true),
+            row('Total buckets', '${packing.bucketCount}', bold: true),
           ],
         ]),
         Padding(

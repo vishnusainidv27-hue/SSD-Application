@@ -1151,6 +1151,44 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
+
+Branch `feature/customer-bucket-packing`. The user asked for a bucket option:
+a bucket customer's milk goes in one bucket of exactly their quantity
+instead of bottles, and the packing sheet counts it that way. Their only
+bucket customer today is **Sagar Patel** (Flat 101, Floor 1: 9 L buffalo
+morning, 20 L buffalo evening, one bucket each).
+- **Decisions (user, 18 Dec):** bucket size = the exact quantity (no fixed
+  sizes); each bucket is shown with its milk, "9 L Bucket (B)"; the
+  automatic 6 L bottle rule is removed (it existed for Sagar Patel).
+- **Shared:** `PackingType` (bottle / bucket, missing = bottle);
+  `CustomerModel.packing` (`packing` field); `BottlePacking` rewritten:
+  `PackingLine.bucket`, buckets per milk grouped by size, bucket customers
+  listed by name in the litres part, `TOTAL BUCKETS` in the text, no 6 L.
+- **Admin:** Add/Edit customer has a Packing picker (Bottle / Bucket) under
+  Delivery shift; Customers list shows "Bucket".
+- **Delivery:** card shows "· in 1 bucket"; Bottle packing page shows
+  buckets per milk and total buckets.
+- **Customer:** Profile shows Packing (read-only).
+- **Rules:** a customer can't change their own `packing` (missing =
+  bottle, like `shift`). Emulator checks 18/18. **Not deployed yet (needs
+  the user's OK).** The live apps' profile save uses `update`, so it never
+  removes the field.
+- **Bills/prices:** unchanged (per litre).
+- **Live data change (user-confirmed):** the bucket customer is saved as
+  **"H-968G 1st Floor"**, Railway Colony (final address "H-968G, Sagar
+  Patel, Railway Colony"; buffalo 9 L morning, 20 L evening). Set to
+  Bucket with the new Admin app on 18 Dec; nothing else changed.
+- **Phone test (release 1.0.0+5 on the user's Redmi, live data):** Admin
+  form shows Packing; list shows "Buffalo · Evening shift · Bucket";
+  Delivery packing for tomorrow morning: B (H-968G 1st Floor) 9 L,
+  "9 L Bucket (B) 1", Total buckets 1, his milk not in bottles; evening:
+  "20 L Bucket (B) 1", 0 bottles; his delivery cards show "in 1 bucket".
+- Release APKs rebuilt with this and copied to
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build5\`.
+- **Open:** deploy the rules change (customer can't change own packing;
+  needs the user's OK); Play upload after 1.0.0+4 is approved.
+
 ## Release build 1.0.0+5 for checking (15 Dec 2026)
 
 - `develop` now has everything (Bottle packing merged); all three apps

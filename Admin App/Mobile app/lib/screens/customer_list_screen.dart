@@ -32,7 +32,14 @@ class CustomerListScreen extends StatefulWidget {
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-enum _CustomerAction { edit, calendar, bill, resetPassword, toggleActive, delete }
+enum _CustomerAction {
+  edit,
+  calendar,
+  bill,
+  resetPassword,
+  toggleActive,
+  delete
+}
 
 class _CustomerListScreenState extends State<CustomerListScreen> {
   final _searchController = TextEditingController();
@@ -117,7 +124,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(deactivating ? 'Deactivate customer?' : 'Reactivate customer?'),
+        title: Text(
+            deactivating ? 'Deactivate customer?' : 'Reactivate customer?'),
         content: Text(deactivating
             ? '${customer.name} will no longer be able to log in. '
                 'You can reactivate them at any time.'
@@ -213,7 +221,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           if (societies.isNotEmpty)
             PopupMenuButton<String?>(
               tooltip: 'Filter by society',
-              onSelected: (value) => setState(() => _society = (value == null || value.isEmpty) ? null : value),
+              onSelected: (value) => setState(() =>
+                  _society = (value == null || value.isEmpty) ? null : value),
               itemBuilder: (_) => [
                 const PopupMenuItem<String?>(
                     value: '', child: Text('All societies')),
@@ -252,7 +261,11 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       subtitle: Text([
         c.mobile,
         if (details.isNotEmpty) details,
-        [if (milk.isNotEmpty) milk, '${c.shift.label} shift'].join(' · '),
+        [
+          if (milk.isNotEmpty) milk,
+          '${c.shift.label} shift',
+          if (c.packing == PackingType.bucket) 'Bucket',
+        ].join(' · '),
       ].join('\n')),
       isThreeLine: true,
       onTap: () => _openAddEdit(c),

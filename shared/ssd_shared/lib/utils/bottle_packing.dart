@@ -6,69 +6,79 @@ class PackingLine {
     required this.customerName,
     required this.milkType,
     required this.litres,
+    this.bucket = false,
   });
+
+  final String customerName;
+  final MilkType milkType;
+  final double litres;
+
+  /// A bucket customer ([CustomerModel.packing]): the whole quantity goes in
+  /// one bucket of exactly that size instead of bottles.
+  final bool bucket;
+}
+
+/// One bucket customer's milk, listed by name in the litres part of the sheet.
+class BucketLine {
+  const BucketLine(this.customerName, this.milkType, this.litres);
 
   final String customerName;
   final MilkType milkType;
   final double litres;
 }
 
-/// A big order packed in 6 L bottles, listed by customer on the sheet.
-class BigBottleLine {
-  const BigBottleLine(this.customerName, this.milkType, this.bottles);
-
-  final String customerName;
-  final MilkType milkType;
-  final int bottles;
-
-  double get litres => bottles * BottlePacking.bigBottleLitres;
-}
-
-/// Small-bottle count for one milk.
+/// Bottle and bucket count for one milk.
 class MilkPacking {
   int oneLitre = 0;
   int halfLitre = 0;
 
-  /// Litres packed in 1 L and 0.5 L bottles (big bottles not included).
+  /// Bucket size in litres → how many buckets of that size.
+  final Map<double, int> buckets = {};
+
+  /// Litres packed in 1 L and 0.5 L bottles (buckets not included).
   double get litres => oneLitre + halfLitre * 0.5;
   int get bottles => oneLitre + halfLitre;
+  int get bucketCount => buckets.values.fold(0, (sum, n) => sum + n);
+
+  /// Bucket sizes, smallest first.
+  List<double> get bucketSizes => buckets.keys.toList()..sort();
 }
 
-/// The day's packing sheet: how much milk, and how many bottles of each size
-/// to fill (the Delivery Boy App's "Bottle packing" page).
+/// The day's packing sheet: how much milk, how many bottles of each size, and
+/// which buckets to fill (the Delivery Boy App's "Bottle packing" page).
 ///
 /// Rules:
-/// - An order of [bigBottleLitres] or more goes in 6 L bottles, as many as
-///   fit, and is listed by customer; what's left over goes in small bottles.
-/// - Small bottles: whole litres in 1 L bottles, the rest in 0.5 L bottles
-///   (rounded up, so 0.25 L still gets a 0.5 L bottle).
+/// - A bottle customer's milk: whole litres in 1 L bottles, the rest in
+///   0.5 L bottles (rounded up, so 0.25 L still gets a 0.5 L bottle).
+/// - A bucket customer's milk goes in one bucket of exactly that size, per
+///   milk (no fixed bucket sizes), and is not counted in the bottles.
 class BottlePacking {
   BottlePacking._();
-
-  static const double bigBottleLitres = 6;
 
   final Map<MilkType, MilkPacking> byMilk = {
     for (final t in MilkType.values) t: MilkPacking(),
   };
-  final List<BigBottleLine> bigBottles = [];
+
+  /// Bucket customers, by name, for the litres part of the sheet.
+  final List<BucketLine> bucketLines = [];
 
   factory BottlePacking.from(Iterable<PackingLine> lines) {
     final p = BottlePacking._();
     for (final line in lines) {
-      var q = line.litres;
+      final q = line.litres;
       if (q <= 0) continue;
-      final big = (q / bigBottleLitres + 1e-9).floor();
-      if (big > 0) {
-        p.bigBottles.add(BigBottleLine(line.customerName, line.milkType, big));
-        q -= big * bigBottleLitres;
-      }
       final m = p.byMilk[line.milkType]!;
+      if (line.bucket) {
+        p.bucketLines.add(BucketLine(line.customerName, line.milkType, q));
+        m.buckets[q] = (m.buckets[q] ?? 0) + 1;
+        continue;
+      }
       final ones = (q + 1e-9).floor();
       m.oneLitre += ones;
       final rest = q - ones;
       if (rest > 1e-9) m.halfLitre += (rest / 0.5 - 1e-9).ceil();
     }
-    p.bigBottles.sort((a, b) => a.customerName.compareTo(b.customerName));
+    p.bucketLines.sort((a, b) => a.customerName.compareTo(b.customerName));
     return p;
   }
 
@@ -77,31 +87,38 @@ class BottlePacking {
   int get halfLitreBottles =>
       byMilk.values.fold(0, (sum, m) => sum + m.halfLitre);
   int get smallBottles => oneLitreBottles + halfLitreBottles;
-  int get bigBottleCount => bigBottles.fold(0, (sum, b) => sum + b.bottles);
+  int get bucketCount => byMilk.values.fold(0, (sum, m) => sum + m.bucketCount);
 
   double get totalLitres =>
       byMilk.values.fold<double>(0, (sum, m) => sum + m.litres) +
-      bigBottles.fold<double>(0, (sum, b) => sum + b.litres);
+      bucketLines.fold<double>(0, (sum, b) => sum + b.litres);
 
   bool get isEmpty => totalLitres == 0;
 
+  static String litresText(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+  static String code(MilkType t) => t == MilkType.cow ? 'C' : 'B';
+  static String milkName(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
+
+  /// "9 L Bucket (B)".
+  static String bucketLabel(double litres, MilkType t) =>
+      '${litresText(litres)} L Bucket (${code(t)})';
+
   /// The sheet as plain text, ready to paste into WhatsApp.
   String toText({required String heading}) {
-    String l(double v) =>
-        v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
-    String code(MilkType t) => t == MilkType.cow ? 'C' : 'B';
-    String name(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
+    const l = litresText;
     const line = '--------------------------------';
     final b = StringBuffer()..writeln(heading.toUpperCase());
     for (final t in MilkType.values) {
       final m = byMilk[t]!;
       if (m.bottles == 0) continue;
       b.writeln(
-          '${code(t)} (${name(t)} Milk)'.padRight(17) + '- ${l(m.litres)}');
+          '${code(t)} (${milkName(t)} Milk)'.padRight(17) + '- ${l(m.litres)}');
     }
-    for (final big in bigBottles) {
-      b.writeln('${code(big.milkType)} (${big.customerName})'.padRight(17) +
-          '- ${l(big.litres)}');
+    for (final bucket in bucketLines) {
+      b.writeln(
+          '${code(bucket.milkType)} (${bucket.customerName})'.padRight(17) +
+              '- ${l(bucket.litres)}');
     }
     b
       ..writeln('TOTAL MILK'.padRight(17) + '- ${l(totalLitres)}')
@@ -109,13 +126,19 @@ class BottlePacking {
       ..writeln('BOTTLE PACKING');
     for (final t in MilkType.values) {
       final m = byMilk[t]!;
-      if (m.bottles == 0) continue;
+      if (m.bottles == 0 && m.bucketCount == 0) continue;
       b
         ..writeln()
-        ..writeln('${name(t).toUpperCase()} MILK (${code(t)})')
-        ..writeln()
-        ..writeln('1 L Bottle    - ${m.oneLitre}')
-        ..writeln('0.5 L Bottle  - ${m.halfLitre}');
+        ..writeln('${milkName(t).toUpperCase()} MILK (${code(t)})')
+        ..writeln();
+      if (m.bottles > 0) {
+        b
+          ..writeln('1 L Bottle    - ${m.oneLitre}')
+          ..writeln('0.5 L Bottle  - ${m.halfLitre}');
+      }
+      for (final size in m.bucketSizes) {
+        b.writeln('${bucketLabel(size, t).padRight(13)} - ${m.buckets[size]}');
+      }
     }
     b
       ..writeln(line)
@@ -125,10 +148,10 @@ class BottlePacking {
       ..writeln('0.5 L Bottles  - $halfLitreBottles')
       ..writeln()
       ..writeln('TOTAL Bottles  - $smallBottles');
-    if (bigBottleCount > 0) {
+    if (bucketCount > 0) {
       b
         ..writeln(line)
-        ..writeln('6 L BOTTLES  - $bigBottleCount');
+        ..writeln('TOTAL BUCKETS  - $bucketCount');
     }
     return b.toString().trimRight();
   }

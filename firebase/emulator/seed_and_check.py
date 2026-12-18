@@ -103,14 +103,15 @@ def seed():
             "changedByName": "Test Admin"})
 
     def customer(cid, name, flat, milk, litres, boy_id, active=True,
-                 mobile="", alternate=""):
+                 mobile="", alternate="", packing="bottle"):
         put(f"customers/{cid}", {
             "name": name, "mobile": mobile,
             "alternateMobile": alternate, "societyName": "Test Society",
             "blockName": "A", "floor": "1", "flatNumber": flat,
             "landmark": "", "finalAddress": "", "latitude": None,
             "longitude": None, "assignedDeliveryBoyId": boy_id,
-            "milkTypes": [milk], "active": active, "shift": "morning"})
+            "milkTypes": [milk], "active": active, "shift": "morning",
+            "packing": packing})
         put(f"subscriptions/{cid}_{milk}", {
             "customerId": cid, "milkType": milk, "grade": "standard",
             "quantityLitres": litres, "frequency": "daily",
@@ -136,6 +137,15 @@ def seed():
              boy, active=False)
     customer("testCustE", "Test Customer E (other driver)", "105", "cow",
              1.0, boy2)
+    # Bucket customer, like Sagar Patel: 9 L buffalo morning, 20 L evening,
+    # each in one bucket of that size.
+    customer("testCustG", "Sagar Test (bucket)", "106", "buffalo", 9.0, boy,
+             mobile="9000000016", packing="bucket")
+    put("subscriptions/testCustG_buffalo_evening", {
+        "customerId": "testCustG", "milkType": "buffalo", "grade": "standard",
+        "quantityLitres": 20.0, "frequency": "daily",
+        "startDate": day(datetime.date(2026, 1, 1)), "active": True,
+        "timeSlot": "evening"})
     # Customer B's approved skip for today only.
     put(f"deliveryExceptions/testCustB_skip_{TODAY:%Y%m%d}", {
         "customerId": "testCustB", "date": day(TODAY), "type": "skip",
@@ -237,6 +247,16 @@ def check():
     expect("customer approves own request",
            put("deliveryExceptions/ruleCheckOther2",
                {**req, "status": "approved"}, ctoken)[0], False)
+    # Packing (bottle / bucket) is Admin-only; the rest of the profile isn't.
+    expect("customer edits own name",
+           call("PATCH", f"{FS}/customers/{cust}?updateMask.fieldPaths=name",
+                {"fields": {"name": {"stringValue": "Test Customer A"}}},
+                ctoken)[0], True)
+    expect("customer switches self to bucket packing",
+           call("PATCH",
+                f"{FS}/customers/{cust}?updateMask.fieldPaths=packing",
+                {"fields": {"packing": {"stringValue": "bucket"}}},
+                ctoken)[0], False)
     for d in ("ruleCheckApproved", "ruleCheckOther"):
         call("DELETE", f"{FS}/deliveryExceptions/{d}")
     # Clean up the rule-check row so it doesn't show on the test list.

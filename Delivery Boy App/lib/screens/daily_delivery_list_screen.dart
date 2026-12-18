@@ -425,10 +425,20 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                         '${c.landmark.isEmpty ? '' : ' · ${c.landmark}'}',
                         style: theme.textTheme.bodySmall,
                       ),
-                      Text(
-                        '${_milkLabel(e.delivery.milkType)} · ${e.delivery.timeSlot.label} · '
-                        '${skipped ? 'no milk' : '${e.delivery.quantityLitres} L'}',
-                      ),
+                      Text.rich(TextSpan(children: [
+                        TextSpan(
+                          text:
+                              '${_milkLabel(e.delivery.milkType)} · ${e.delivery.timeSlot.label} · '
+                              '${skipped ? 'no milk' : '${e.delivery.quantityLitres} L'}',
+                        ),
+                        // Bucket customer: the whole quantity goes in one
+                        // bucket of that size, not in bottles.
+                        if (!skipped && c.packing == PackingType.bucket)
+                          const TextSpan(
+                            text: ' · in 1 bucket',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                      ])),
                     ],
                   ),
                 ),
