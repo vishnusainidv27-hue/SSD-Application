@@ -63,7 +63,11 @@ service cloud.firestore {
                   // Delivery shift is Admin-only. Customers saved before
                   // shifts existed have no field, which counts as morning.
                   request.resource.data.get('shift', 'morning') ==
-                      resource.data.get('shift', 'morning')));
+                      resource.data.get('shift', 'morning') &&
+                  // Bottle or bucket packing is Admin-only too. Customers
+                  // saved before it existed have no field = bottle.
+                  request.resource.data.get('packing', 'bottle') ==
+                      resource.data.get('packing', 'bottle')));
       allow create, delete: if isSignedIn() && isAdmin();
     }
 

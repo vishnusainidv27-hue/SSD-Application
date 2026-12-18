@@ -86,6 +86,10 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
   /// [CustomerModel.shift]). Existing customers without one show Morning.
   late DeliverySlot _shift = widget.customer?.shift ?? DeliverySlot.morning;
 
+  /// Bottle or bucket customer (see [CustomerModel.packing]). New customers
+  /// and existing ones without the setting are Bottle.
+  late PackingType _packing = widget.customer?.packing ?? PackingType.bottle;
+
   bool _loading = false;
   bool _loadingExisting = false;
 
@@ -374,6 +378,7 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
         milkTypes: {for (final s in subscriptions) s.milkType}.toList(),
         active: widget.customer?.active ?? true,
         shift: _shift,
+        packing: _packing,
       );
 
       if (_isEdit) {
@@ -915,6 +920,39 @@ class _AddEditCustomerScreenState extends State<AddEditCustomerScreen> {
                     Text(
                       'All of this customer\'s milk is delivered in this '
                       'shift. Changing it moves all their milk.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    _gap(),
+                    Text('Packing',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<PackingType>(
+                      segments: const [
+                        ButtonSegment(
+                          value: PackingType.bottle,
+                          icon: Icon(Icons.local_drink_outlined),
+                          label: Text('Bottle'),
+                        ),
+                        ButtonSegment(
+                          value: PackingType.bucket,
+                          icon: Icon(Icons.shopping_basket_outlined),
+                          label: Text('Bucket'),
+                        ),
+                      ],
+                      selected: {_packing},
+                      onSelectionChanged: enabled
+                          ? (s) => setState(() => _packing = s.first)
+                          : null,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _packing == PackingType.bucket
+                          ? 'Each milk goes in one bucket of their quantity, '
+                              'e.g. 9 L = one 9 L bucket. Not counted in '
+                              'bottles.'
+                          : 'Packed in 1 L and 0.5 L bottles, e.g. 2.5 L = '
+                              'two 1 L and one 0.5 L bottle.',
                       style: theme.textTheme.bodySmall,
                     ),
                     _gap(),

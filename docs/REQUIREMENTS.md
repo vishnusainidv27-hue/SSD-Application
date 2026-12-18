@@ -204,6 +204,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 - Delivery slots: each milk line is delivered in the Morning (default) or the Evening, and the customer can take both milk types in the same slot or split them across the two. Each line has its own quantity. Shown to Customer, Delivery Boy and Admin
 
+- Packing (added Dec 2026): every customer is a **Bottle** or **Bucket** customer, chosen by Admin on Add/Edit customer (Bottle by default; existing customers count as Bottle). A bottle customer's milk is packed in 1 L and 0.5 L bottles. A bucket customer's milk goes in **one bucket of exactly their quantity, per milk and per slot** (no fixed bucket sizes; e.g. 9 L buffalo in the morning = one 9 L bucket (B)), and is not counted in bottles. A bucket follows the day's quantity, so an approved quantity change changes that day's bucket. Prices and bills are unchanged (per litre). Admin's customer list tags bucket customers; the Delivery Boy App shows "in 1 bucket" on their delivery card; the Customer App shows it (read-only) on Profile. Only Admin changes it (enforced in the Firestore rules too)
 - Delivery shift (added Dec 2026): every customer has a shift, Morning or Evening, chosen by Admin on Add customer and editable on Edit customer. It is the customer's default slot: new milk lines start in it, and changing it moves all of the customer's milk lines to the new shift (a milk already taken in both slots is left as is). On Add/Edit customer, Admin picks the shift with Morning/Evening tabs and ticks the milk for that shift only (one milk list; the old separate Morning and Evening sections were replaced by the tabs). A customer who already took milk in both slots before shifts existed keeps it: their other-slot milk is shown under "Also delivered in the …" so it is never hidden, and unticking it removes it. New split customers are not set up any more. Today's and later planned deliveries follow the change; delivered and past days never change. Existing customers count as Morning, which matches their previous default, so their data is unaffected. Admin's customer list shows each customer's shift and can filter by it; the Customer App shows it (read-only) on the home header and profile. Only Admin changes it directly (enforced in the Firestore rules too). A customer can ask for the other shift from the Customer App (Profile → Delivery shift → Request …); the request goes to Admin's Approval Queue, the shift stays as it was until Admin approves, approving applies the same "move all milk lines" rule and refreshes today's and later deliveries, rejecting changes nothing, and the customer is notified either way. One pending shift request per customer at a time
 
 - Assign a default Delivery Boy / route to this customer
@@ -466,13 +467,14 @@ This directly implements the requested rule that any change must ask whether it 
 
 - The app has a menu drawer: Today's deliveries, **Bottle packing**, Summary, Log out
 - Bottle packing shows, for **Tomorrow** (default) or Today, from the final delivery list (rows already made, with Admin's changes, plus the plan with approved requests for customers without a row yet; skipped deliveries not counted):
-  - litres per milk (C = Cow, B = Buffalo), big orders by customer, and total milk
-  - bottles per milk: whole litres in 1 L bottles, the rest in 0.5 L bottles (rounded up)
-  - an order of 6 L or more goes in 6 L bottles, listed by customer name; any leftover in small bottles
-  - total 1 L, 0.5 L, all small bottles, and 6 L bottles
+  - litres per milk (C = Cow, B = Buffalo) for bottle customers, each bucket customer by name (e.g. "B (Sagar Patel) - 9"), and total milk
+  - bottles per milk (bottle customers only): whole litres in 1 L bottles, the rest in 0.5 L bottles (rounded up)
+  - buckets per milk (bucket customers only), grouped by size, e.g. "9 L Bucket (B) - 1"
+  - total 1 L, 0.5 L and all bottles, and total buckets
+  - there are no 6 L bottles any more (Dec 2026): the automatic "6 L or more → 6 L bottles" rule was replaced by bucket customers
 - Slot-wise: **Morning** (default) or **Evening**; the two slots are never added together, since each is packed separately
 - Refresh and the Today / Tomorrow switch reload the latest list
-- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW MORNING … 6 L BOTTLES - 1")
+- "Copy as text" copies the sheet in the shop's WhatsApp format ("TOTAL FOR TOMORROW MORNING … TOTAL BUCKETS - 1")
 
 # 7. Cross-Cutting / Common Features
 

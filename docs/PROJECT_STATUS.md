@@ -1151,6 +1151,33 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## In progress — Bottle or Bucket customers (18 Dec 2026)
+
+Branch `feature/customer-bucket-packing`. The user asked for a bucket option:
+a bucket customer's milk goes in one bucket of exactly their quantity
+instead of bottles, and the packing sheet counts it that way. Their only
+bucket customer today is **Sagar Patel** (Flat 101, Floor 1: 9 L buffalo
+morning, 20 L buffalo evening, one bucket each).
+- **Decisions (user, 18 Dec):** bucket size = the exact quantity (no fixed
+  sizes); each bucket is shown with its milk, "9 L Bucket (B)"; the
+  automatic 6 L bottle rule is removed (it existed for Sagar Patel).
+- **Shared:** `PackingType` (bottle / bucket, missing = bottle);
+  `CustomerModel.packing` (`packing` field); `BottlePacking` rewritten:
+  `PackingLine.bucket`, buckets per milk grouped by size, bucket customers
+  listed by name in the litres part, `TOTAL BUCKETS` in the text, no 6 L.
+- **Admin:** Add/Edit customer has a Packing picker (Bottle / Bucket) under
+  Delivery shift; Customers list shows "Bucket".
+- **Delivery:** card shows "· in 1 bucket"; Bottle packing page shows
+  buckets per milk and total buckets.
+- **Customer:** Profile shows Packing (read-only).
+- **Rules:** a customer can't change their own `packing` (missing =
+  bottle, like `shift`). Emulator checks 18/18. **Not deployed yet (needs
+  the user's OK).** The live apps' profile save uses `update`, so it never
+  removes the field.
+- **Bills/prices:** unchanged (per litre).
+- **Open:** deploy rules; phone test; then set Sagar Patel to Bucket in live
+  data (the user asked for this one change); rebuild 1.0.0+5.
+
 ## Release build 1.0.0+5 for checking (15 Dec 2026)
 
 - `develop` now has everything (Bottle packing merged); all three apps

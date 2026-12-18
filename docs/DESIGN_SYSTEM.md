@@ -89,6 +89,13 @@ per-screen** unless there's a specific reason:
   sits. This was a real bug (fixed post-launch): every unselected filter
   chip across all three apps was unreadable until `AppTheme.light.chipTheme`
   got this explicit `WidgetStateColor`.
+- **Bottle / Bucket packing**: icons `Icons.local_drink_outlined` (Bottle)
+  and `Icons.shopping_basket_outlined` (Bucket), with `PackingType.label`.
+  Picked with a plain `SegmentedButton<PackingType>` under Delivery shift on
+  Add/Edit customer; elsewhere a bucket customer is marked with text only
+  ("Bucket" on the Admin customer list, bold "in 1 bucket" on the Delivery
+  card). Bucket lines on the packing sheet use
+  `BottlePacking.bucketLabel`, e.g. "9 L Bucket (B)".
 - **Morning / Evening (delivery shift and slots)**: always use the icons
   `Icons.wb_sunny_outlined` (Morning) and `Icons.nights_stay_outlined`
   (Evening), with the `DeliverySlot.label` text. Picking one of the two uses

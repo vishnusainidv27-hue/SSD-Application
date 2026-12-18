@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'delivery_slot.dart';
+import 'packing_type.dart';
 import 'subscription_model.dart';
 
 /// Represents a customer document (Firestore collection: `customers`).
@@ -39,6 +40,10 @@ class CustomerModel {
   /// deliveries are unchanged. Only Admin can change it.
   final DeliverySlot shift;
 
+  /// Bottle or bucket customer (stored as `packing`, see [PackingType]).
+  /// Missing = bottle. Only Admin can change it.
+  final PackingType packing;
+
   CustomerModel({
     required this.id,
     required this.name,
@@ -57,6 +62,7 @@ class CustomerModel {
     this.active = true,
     this.createdAt,
     this.shift = DeliverySlot.morning,
+    this.packing = PackingType.bottle,
   });
 
   bool get hasLocation => latitude != null && longitude != null;
@@ -91,6 +97,7 @@ class CustomerModel {
         active: active,
         createdAt: createdAt,
         shift: shift,
+        packing: packing,
       );
 
   /// This customer with [deliveryBoyId] as the assigned delivery boy (null
@@ -113,6 +120,7 @@ class CustomerModel {
         active: active,
         createdAt: createdAt,
         shift: shift,
+        packing: packing,
       );
 
   /// Builds the readable "Final Address" from the structured fields, e.g.
@@ -165,6 +173,8 @@ class CustomerModel {
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       // Missing (customers saved before shifts existed) = Morning.
       shift: DeliverySlot.fromName(data['shift'] as String?),
+      // Missing (customers saved before packing existed) = bottle.
+      packing: PackingType.fromName(data['packing'] as String?),
     );
   }
 
@@ -186,5 +196,6 @@ class CustomerModel {
         'milkTypes': [for (final t in milkTypes) t.name],
         'active': active,
         'shift': shift.name,
+        'packing': packing.name,
       };
 }

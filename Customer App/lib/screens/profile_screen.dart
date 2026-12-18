@@ -126,6 +126,15 @@ class _ProfileBodyState extends State<_ProfileBody> {
         ),
         const SectionHeader('Delivery', icon: Icons.local_shipping_outlined),
         _ShiftCard(customer: c, firestoreService: widget.firestoreService),
+        // Bottle or bucket, set by SSD Farm (read-only here).
+        _infoTile(
+            c.packing == PackingType.bucket
+                ? Icons.shopping_basket_outlined
+                : Icons.local_drink_outlined,
+            'Packing',
+            c.packing == PackingType.bucket
+                ? 'Bucket: each milk in one bucket of your quantity'
+                : 'Bottles (1 L and 0.5 L)'),
         const SectionHeader('Contact', icon: Icons.contact_phone_outlined),
         _infoTile(Icons.phone_forwarded_outlined, 'Alternate number',
             c.alternateMobile.isEmpty ? 'Not set' : c.alternateMobile),
