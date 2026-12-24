@@ -1151,6 +1151,37 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## Built, waiting for the user's phone check — undoing a skip brings the quantity back (24 Dec 2026)
+
+Branch `fix/skip-restore-quantity`. The user reported that an entry skipped
+by mistake and changed back to delivered / not delivered showed 0 L until the
+quantity was typed again. **Cause:** a skipped row is stored with 0 L and
+changing its status kept that 0; delivered at 0 L was billed as ₹0.
+- **Shared:** new optional `deliveries` field `quantityBeforeSkip`, saved
+  when Admin skips an entry and on rows made or synced as skipped. No rules
+  change or migration needed. `DeliveryPlanningService.quantityToRestore`:
+  own quantity, else `quantityBeforeSkip`, else the subscription with any
+  approved quantity change. A skipped `PlannedDelivery` now carries that
+  changed quantity too.
+- **Admin (phone and Web):** Mark delivered / not delivered / Set to pending
+  in the day screen, and both marks in Delivery tracking, put the quantity
+  back; the message shows it ("Marked delivered (2 L)"). If none is known,
+  the quantity box opens; Cancel changes nothing. Change milk on a skipped
+  entry carries the quantity over.
+- **Admin report "Delivered with 0 L (to correct)":** lists existing bad
+  entries (all dates). Nothing is corrected automatically; tapping one opens
+  that day, and correcting it refreshes the bill.
+- **Delivery Boy App:** a row with 0 L gets the planned quantity when marked;
+  if none is known, Delivered is refused with "Ask Admin to set it first".
+- **Customer App:** no screen change needed; it shows the corrected row.
+- **Known limit:** entries skipped before this fix use the subscription's
+  *current* quantity, which may differ from that day's.
+- Tests: `shared/ssd_shared/test/skip_restore_quantity_test.dart` (8) and
+  `Admin App/Mobile app/test/skip_restore_screen_test.dart` (4, needs the new
+  dev dependency `fake_cloud_firestore`).
+- **Open:** phone check, then merge; not in 1.0.0+5, so a new build of the
+  Admin and Delivery apps (and Admin Web) is needed; review the 0 L report.
+
 ## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
 
 Branch `feature/customer-bucket-packing`. The user asked for a bucket option:
