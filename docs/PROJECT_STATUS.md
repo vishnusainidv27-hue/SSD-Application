@@ -1179,8 +1179,18 @@ changing its status kept that 0; delivered at 0 L was billed as ₹0.
 - Tests: `shared/ssd_shared/test/skip_restore_quantity_test.dart` (8) and
   `Admin App/Mobile app/test/skip_restore_screen_test.dart` (4, needs the new
   dev dependency `fake_cloud_firestore`).
-- **Open:** phone check, then merge; not in 1.0.0+5, so a new build of the
-  Admin and Delivery apps (and Admin Web) is needed; review the 0 L report.
+- **Admin Web tested on live data (24 Dec 2026, local release build, test
+  customer "Vishnu Test", 14 Dec Morning):** an entry skipped before the fix
+  came back at 1 L, Rs 85 on Mark delivered; set to 3 L, then skip -> pending,
+  skip -> not delivered, and skip -> delivered from Delivery tracking all
+  gave 3 L. Entry left Skipped as before. The 0 L report found **no** live
+  entries, so nothing needs correcting. The refreshed bill itself was not
+  opened, and the "ask for quantity" box was only checked by automated tests.
+- Release APKs (still versionCode 5, upload key) are in
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-skip-fix-test\`; **not installed
+  or tested yet, no phone was connected**.
+- **Open:** phone check, then merge; bump the version for a new Play release
+  of Admin and Delivery (not in 1.0.0+5); deploy Admin Web.
 
 ## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
 
