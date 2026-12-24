@@ -184,6 +184,7 @@ class DeliveryPlanningService {
         milkType: item.milkType,
         grade: item.grade,
         quantityLitres: item.skipped ? 0 : item.quantityLitres,
+        quantityBeforeSkip: item.skipped ? item.quantityLitres : null,
         rateApplied: PricingService.rateFor(prices, day)?.ratePerLitre ?? 0,
         status: item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending,
         deliveryBoyId: customer.assignedDeliveryBoyId,
@@ -191,6 +192,23 @@ class DeliveryPlanningService {
       ));
     }
     return rows;
+  }
+
+  /// The litres [row] should have once it is no longer skipped: its own
+  /// quantity if it has one, else what it had before it was skipped, else what
+  /// the customer's subscription (with any approved quantity change) gives for
+  /// that day, milk and slot. 0 when none of these is known: the caller must
+  /// then ask, never save a delivered entry with 0 L.
+  Future<double> quantityToRestore(DeliveryModel row) async {
+    if (row.quantityLitres > 0) return row.quantityLitres;
+    final before = row.quantityBeforeSkip ?? 0;
+    if (before > 0) return before;
+    final planned = plannedDeliveriesForDate(
+      subscriptions: await firestoreService.getSubscriptions(row.customerId),
+      exceptions: await firestoreService.getExceptions(row.customerId),
+      date: row.date,
+    ).where((p) => p.milkType == row.milkType && p.slot == row.timeSlot);
+    return planned.firstOrNull?.quantityLitres ?? 0;
   }
 
   Future<void> _createAll(List<DeliveryModel> rows) async {
@@ -481,6 +499,7 @@ class DeliveryPlanningService {
               (item.skipped ? DeliveryStatus.skipped : DeliveryStatus.pending)
                   .name,
           'quantityLitres': item.skipped ? 0 : item.quantityLitres,
+          'quantityBeforeSkip': item.skipped ? item.quantityLitres : null,
           'grade': item.grade,
           'rateApplied':
               PricingService.rateFor(prices, row.date)?.ratePerLitre ?? 0,

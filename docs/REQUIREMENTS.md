@@ -225,7 +225,7 @@ Only the Admin can create a customer account. The Admin fills in a structured on
 
 ## 4.4 Delivery Tracking (Admin view)
 
-- Admin can mark any delivery as delivered or not delivered (with a reason) on the delivery boy's behalf, for today or a past day. Future and skipped days can't be marked. Bills count only delivered rows
+- Admin can mark any delivery as delivered or not delivered (with a reason) on the delivery boy's behalf, for today or a past day. Future days can't be marked. A skipped entry can be changed back to delivered, not delivered or pending: its quantity from before the skip comes back by itself (else the subscription's quantity with any approved change for that day), and Admin is asked only if none is known, so nothing is marked delivered at 0 L. Bills count only delivered rows
 
 - From a customer's delivery calendar, tapping a date shows that day's status for each slot and milk (delivered, not delivered, pending, skipped), with quantity and rate. Admin can correct a past or today entry (status, quantity, skip, or back to pending), and can skip or change the quantity of an upcoming day for one milk and slot
 
@@ -337,6 +337,7 @@ other grades of the *same* milk type.
 | Milk consumption / demand report | Date, society, milk type — used to plan procurement quantity for the next day |
 | Customer activity report         | New joins, paused/cancelled subscriptions, pending change requests            |
 | Delivery boy performance report  | Date range, delivery boy, completion percentage                               |
+| Delivered with 0 L               | Customer/society search — entries billed as ₹0, opened one by one to correct  |
 
 - Every report is exportable (CSV/PDF/Excel) and has a global search box in addition to filters, as requested.
 

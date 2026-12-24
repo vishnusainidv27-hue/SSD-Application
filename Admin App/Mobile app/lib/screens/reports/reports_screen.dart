@@ -7,6 +7,7 @@ import 'customer_activity_report_screen.dart';
 import 'delivery_boy_performance_report_screen.dart';
 import 'delivery_report_screen.dart';
 import 'outstanding_dues_report_screen.dart';
+import 'zero_litre_report_screen.dart';
 
 /// Hub for every Admin report (Requirements §4.9).
 class ReportsScreen extends StatelessWidget {
@@ -46,6 +47,11 @@ class ReportsScreen extends StatelessWidget {
         Icons.two_wheeler_outlined,
         'Delivery boy performance report',
         (_) => DeliveryBoyPerformanceReportScreen(firestoreService: firestoreService),
+      ),
+      (
+        Icons.report_problem_outlined,
+        'Delivered with 0 L (to correct)',
+        (_) => ZeroLitreReportScreen(firestoreService: firestoreService),
       ),
     ];
 

@@ -20,6 +20,7 @@ class CustomerDayScreen extends StatefulWidget {
     required this.authService,
     required this.firestoreService,
     PricingService? pricingService,
+    this.planningService,
   }) : pricingService = pricingService ?? PricingService();
 
   final CustomerModel customer;
@@ -27,6 +28,9 @@ class CustomerDayScreen extends StatefulWidget {
   final AuthService authService;
   final FirestoreService firestoreService;
   final PricingService pricingService;
+
+  /// Defaults to one built from the two services above.
+  final DeliveryPlanningService? planningService;
 
   @override
   State<CustomerDayScreen> createState() => _CustomerDayScreenState();
@@ -56,6 +60,12 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   late final DateTime _day = DateUtils.dateOnly(widget.date);
   late final bool _isFuture =
       _day.isAfter(DateUtils.dateOnly(DateTime.now()));
+
+  late final DeliveryPlanningService _planning = widget.planningService ??
+      DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: widget.pricingService,
+      );
 
   bool _loading = true;
   bool _busy = false;
@@ -91,10 +101,8 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       if (ensureEntries) {
         // Creates this day's entries from the subscription if they're missing
         // (idempotent — existing entries and marks are never overwritten).
-        await DeliveryPlanningService(
-          firestoreService: widget.firestoreService,
-          pricingService: widget.pricingService,
-        ).generateDeliveries(from: _day, to: _day, customer: widget.customer);
+        await _planning.generateDeliveries(
+            from: _day, to: _day, customer: widget.customer);
       }
       final rows = await widget.firestoreService
           .watchDeliveries(widget.customer.id)
@@ -280,13 +288,18 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   /// Replaces [row]'s milk with the other milk for this day only: same slot,
   /// quantity and status, priced at the new milk's rate. The old entry is
   /// kept, flagged removed.
-  Future<void> _changeRowMilk(DeliveryModel row) async {
-    final to = _other(row.milkType);
+  Future<void> _changeRowMilk(DeliveryModel entry) async {
+    final to = _other(entry.milkType);
+    var row = entry;
     if (_rows.any((r) => r.milkType == to && r.timeSlot == row.timeSlot)) {
       _snack('This day already has ${row.timeSlot.label} ${_milkLabel(to)} — '
           'change its quantity instead.');
       return;
     }
+    final restored = await _withQuantity(entry);
+    if (restored == null || !mounted) return;
+    row = restored;
+    final skipped = row.status == DeliveryStatus.skipped;
     final from = _milkLabel(row.milkType);
     if (!await _confirm('Change milk for this day?',
         '${row.timeSlot.label}: $from → ${_milkLabel(to)} '
@@ -300,7 +313,9 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
         date: row.date,
         milkType: to,
         grade: grade,
-        quantityLitres: row.quantityLitres,
+        // Still skipped: 0 L, but remembers the quantity for later.
+        quantityLitres: skipped ? 0 : row.quantityLitres,
+        quantityBeforeSkip: skipped ? row.quantityLitres : null,
         rateApplied: rate,
         status: row.status,
         remark: row.remark,
@@ -328,20 +343,65 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
 
   // ------------------------------------------------ past / today: real entries
 
+  /// [row] with its real quantity. A skipped row is stored with 0 L, so the
+  /// quantity from before the skip (or the customer's plan) is put back; if
+  /// neither is known, Admin is asked. Null if Admin cancels or it can't load.
+  Future<DeliveryModel?> _withQuantity(DeliveryModel row) async {
+    if (row.quantityLitres > 0) return row;
+    double? qty;
+    try {
+      qty = await _planning.quantityToRestore(row);
+    } catch (_) {
+      _snack('Could not load the quantity. Check your connection and try '
+          'again.');
+      return null;
+    }
+    if (!mounted) return null;
+    if (qty <= 0) qty = await askQuantity(context, 0);
+    return qty == null ? null : row.withQuantity(qty);
+  }
+
+  Future<void> _markDelivered(DeliveryModel entry) async {
+    final row = await _withQuantity(entry);
+    if (row == null || !mounted) return;
+    final qty = _q(row.quantityLitres);
+    await _run(() => _setRow(row, status: DeliveryStatus.delivered),
+        'Marked delivered ($qty).',
+        notice: '${_lineLabel(row.timeSlot, row.milkType)} marked '
+            'delivered ($qty)');
+  }
+
+  Future<void> _setPending(DeliveryModel entry) async {
+    final row = await _withQuantity(entry);
+    if (row == null || !mounted) return;
+    await _run(() => _setRow(row, status: DeliveryStatus.pending),
+        'Set to pending (${_q(row.quantityLitres)}).',
+        notice: '${_lineLabel(row.timeSlot, row.milkType)} set back '
+            'to pending');
+  }
+
   Future<void> _setRow(
     DeliveryModel row, {
     DeliveryStatus? status,
     double? quantity,
     String? remark,
   }) {
+    final newStatus = status ?? row.status;
     final updated = DeliveryModel(
       customerId: row.customerId,
       date: row.date,
       milkType: row.milkType,
       grade: row.grade,
       quantityLitres: quantity ?? row.quantityLitres,
+      // Skipping sets the quantity to 0: remember what it was, so undoing
+      // the skip brings it back.
+      quantityBeforeSkip: newStatus != DeliveryStatus.skipped
+          ? null
+          : row.quantityLitres > 0
+              ? row.quantityLitres
+              : row.quantityBeforeSkip,
       rateApplied: row.rateApplied,
-      status: status ?? row.status,
+      status: newStatus,
       remark: remark,
       deliveryBoyId: row.deliveryBoyId,
       timeSlot: row.timeSlot,
@@ -352,7 +412,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
         widget.pricingService.refreshBills(row.customerId, row.date));
   }
 
-  Future<void> _markNotDelivered(DeliveryModel row) async {
+  Future<void> _markNotDelivered(DeliveryModel entry) async {
     final reason = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -367,6 +427,8 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       ),
     );
     if (reason == null || !mounted) return;
+    final row = await _withQuantity(entry);
+    if (row == null || !mounted) return;
     await _run(
       () => _setRow(row,
           status: DeliveryStatus.notDelivered, remark: reason),
@@ -377,7 +439,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   }
 
   Future<void> _changeRowQuantity(DeliveryModel row) async {
-    final qty = await _askQuantity(context, row.quantityLitres);
+    final qty = await askQuantity(context, row.quantityLitres);
     if (qty == null || !mounted) return;
     await _run(() => _setRow(row, quantity: qty), 'Quantity updated.',
         notice: '${_lineLabel(row.timeSlot, row.milkType)} quantity '
@@ -395,10 +457,8 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   /// Applies this day's exceptions to any entry already made for it (e.g. by
   /// Admin opening Delivery tracking for that date), so the delivery list
   /// always matches the plan. Entries Admin corrected by hand are kept.
-  Future<void> _syncDay() => DeliveryPlanningService(
-        firestoreService: widget.firestoreService,
-        pricingService: widget.pricingService,
-      ).syncDeliveries(from: _day, to: _day, customer: widget.customer);
+  Future<void> _syncDay() => _planning.syncDeliveries(
+      from: _day, to: _day, customer: widget.customer);
 
   Future<void> _futureSkip(PlannedDelivery p) => _run(() async {
         final uid = widget.authService.currentUserId;
@@ -417,7 +477,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           notice: '${_lineLabel(p.slot, p.milkType)} — no delivery');
 
   Future<void> _futureChangeQuantity(PlannedDelivery p) async {
-    final qty = await _askQuantity(context, p.quantityLitres);
+    final qty = await askQuantity(context, p.quantityLitres);
     if (qty == null || !mounted) return;
     await _run(() async {
       final uid = widget.authService.currentUserId;
@@ -579,10 +639,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           statusColor: _statusColor(theme, r.status),
           actions: [
             _Action('Mark delivered', Icons.check_circle_outline,
-                () => _run(() => _setRow(r, status: DeliveryStatus.delivered, remark: null),
-                    'Marked delivered.',
-                    notice: '${_lineLabel(r.timeSlot, r.milkType)} marked '
-                        'delivered (${_q(r.quantityLitres)})')),
+                () => _markDelivered(r)),
             _Action('Mark not delivered…', Icons.cancel_outlined,
                 () => _markNotDelivered(r)),
             _Action('Change quantity…', Icons.local_drink_outlined,
@@ -591,10 +648,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
                 Icons.swap_horiz, () => _changeRowMilk(r)),
             _Action('Skip this line', Icons.block, () => _skipRow(r)),
             _Action('Set to pending', Icons.schedule,
-                () => _run(() => _setRow(r, status: DeliveryStatus.pending, remark: null),
-                    'Set to pending.',
-                    notice: '${_lineLabel(r.timeSlot, r.milkType)} set back '
-                        'to pending')),
+                () => _setPending(r)),
             _Action('Remove this entry', Icons.delete_outline,
                 () => _removeRow(r)),
           ],
@@ -808,7 +862,8 @@ class _AddDeliveryDialogState extends State<_AddDeliveryDialog> {
   }
 }
 
-Future<double?> _askQuantity(BuildContext context, double current) {
+/// Asks Admin for a quantity in litres (above 0). Null if cancelled.
+Future<double?> askQuantity(BuildContext context, double current) {
   return showDialog<double>(
     context: context,
     builder: (_) => _QuantityEntryDialog(current: current),
@@ -827,7 +882,8 @@ class _QuantityEntryDialog extends StatefulWidget {
 class _QuantityEntryDialogState extends State<_QuantityEntryDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _controller =
-      TextEditingController(text: widget.current.toString());
+      TextEditingController(
+          text: widget.current > 0 ? widget.current.toString() : '');
 
   @override
   void dispose() {

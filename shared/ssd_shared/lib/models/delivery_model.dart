@@ -25,6 +25,12 @@ class DeliveryModel {
   /// type at any time, so it can't collide).
   final String grade;
   final double quantityLitres;
+
+  /// The quantity this entry had before it was skipped. A skipped row has
+  /// [quantityLitres] 0, so this is what comes back when the skip is undone
+  /// (see `DeliveryPlanningService.quantityToRestore`). Null on rows that
+  /// aren't skipped, and on rows skipped before this field existed.
+  final double? quantityBeforeSkip;
   final double rateApplied;
   final DeliveryStatus status;
   final String? remark;
@@ -40,6 +46,7 @@ class DeliveryModel {
     required this.milkType,
     this.grade = PriceModel.defaultGrade,
     required this.quantityLitres,
+    this.quantityBeforeSkip,
     required this.rateApplied,
     required this.status,
     this.remark,
@@ -65,6 +72,23 @@ class DeliveryModel {
   final bool removed;
 
   double get amount => quantityLitres * rateApplied;
+
+  /// This entry with [litres] as its quantity; everything else unchanged.
+  DeliveryModel withQuantity(double litres) => DeliveryModel(
+        customerId: customerId,
+        date: date,
+        milkType: milkType,
+        grade: grade,
+        quantityLitres: litres,
+        quantityBeforeSkip: quantityBeforeSkip,
+        rateApplied: rateApplied,
+        status: status,
+        remark: remark,
+        deliveryBoyId: deliveryBoyId,
+        markedAt: markedAt,
+        timeSlot: timeSlot,
+        removed: removed,
+      );
 
   /// Deterministic id so a delivery boy re-marking the same customer + date +
   /// milk type overwrites rather than duplicates it.
@@ -93,6 +117,7 @@ class DeliveryModel {
       ),
       grade: data['grade'] as String? ?? PriceModel.defaultGrade,
       quantityLitres: (data['quantityLitres'] as num?)?.toDouble() ?? 0,
+      quantityBeforeSkip: (data['quantityBeforeSkip'] as num?)?.toDouble(),
       rateApplied: (data['rateApplied'] as num?)?.toDouble() ?? 0,
       status: DeliveryStatus.values.firstWhere(
         (s) => s.name == data['status'],
@@ -116,6 +141,8 @@ class DeliveryModel {
         'milkType': milkType.name,
         'grade': grade,
         'quantityLitres': quantityLitres,
+        if (quantityBeforeSkip != null)
+          'quantityBeforeSkip': quantityBeforeSkip,
         'rateApplied': rateApplied,
         'status': status.name,
         'remark': remark,
