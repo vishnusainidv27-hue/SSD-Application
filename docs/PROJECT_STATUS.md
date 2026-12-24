@@ -1198,9 +1198,10 @@ changing its status kept that 0; delivered at 0 L was billed as ₹0.
   rollout, managed publishing off, so each goes live once approved). Delivery
   passed the quick checks; Admin's were still running. If an upload says
   "Couldn't upload", look in Add from library first: Admin's was there.
-- **Open:** `git push` is refused (the PC is signed in to GitHub as an account
-  without access), so `main`/`develop` are not on GitHub yet; Admin Web not
-  deployed.
+- **GitHub:** pushed 25 Dec 2026. Git's default login on this PC is an account
+  without access (403); the owner account is also signed in to `gh` and was
+  used for the push.
+- **Open:** Play approval of both apps; Admin Web not deployed.
 
 ## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
 
