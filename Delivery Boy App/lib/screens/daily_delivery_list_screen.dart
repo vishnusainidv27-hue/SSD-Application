@@ -291,12 +291,23 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
       if (status == DeliveryStatus.pending) {
         await widget.firestoreService.unmarkDelivery(e.delivery);
       } else {
+        // Never record a delivery of 0 L (it would be billed as ₹0): use the
+        // customer's planned quantity, or send the delivery boy to Admin.
+        final litres = await _planning.quantityToRestore(e.delivery);
+        if (litres <= 0 && status == DeliveryStatus.delivered) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('This delivery has no quantity. Ask Admin to '
+                    'set it first.')));
+          }
+          return;
+        }
         await widget.firestoreService.markDelivery(DeliveryModel(
           customerId: e.delivery.customerId,
           date: e.delivery.date,
           milkType: e.delivery.milkType,
           grade: e.delivery.grade,
-          quantityLitres: e.delivery.quantityLitres,
+          quantityLitres: litres,
           rateApplied: e.delivery.rateApplied,
           status: status,
           remark: remark,

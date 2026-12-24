@@ -1,6 +1,6 @@
 name: admin_mobile_app
 description: SSD Farm - Admin mobile app (Android & iOS).
-version: 1.0.0+5
+version: 1.0.0+6
 publish_to: 'none'
 
 environment:
@@ -26,6 +26,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  fake_cloud_firestore: ^3.1.0
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.8
 

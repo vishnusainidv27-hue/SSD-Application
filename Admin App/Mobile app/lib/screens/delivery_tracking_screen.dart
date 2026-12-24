@@ -189,9 +189,16 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
         ),
       );
 
-  Future<void> _mark(DeliveryModel d, DeliveryStatus status,
+  Future<void> _mark(DeliveryModel entry, DeliveryStatus status,
       {String? remark}) async {
     try {
+      // A skipped entry is stored with 0 L: put its real quantity back, and
+      // ask if it isn't known, so nothing is ever marked delivered at 0 L.
+      double? qty = await widget.planningService.quantityToRestore(entry);
+      if (!mounted) return;
+      if (qty <= 0) qty = await askQuantity(context, 0);
+      if (qty == null) return;
+      final d = entry.withQuantity(qty);
       await widget.firestoreService.markDelivery(DeliveryModel(
         customerId: d.customerId,
         date: d.date,
@@ -219,7 +226,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
           )
           .catchError((_) {});
       _showMessage(status == DeliveryStatus.delivered
-          ? 'Marked delivered.'
+          ? 'Marked delivered (${d.quantityLitres} L).'
           : 'Marked not delivered.');
     } catch (_) {
       _showMessage('Could not save. Please try again.');

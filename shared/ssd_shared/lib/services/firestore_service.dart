@@ -922,6 +922,19 @@ class FirestoreService {
     return _visibleDeliveries(snap);
   }
 
+  /// Every entry marked delivered with 0 L, newest first. These come from
+  /// skipped entries marked delivered before the quantity was restored
+  /// automatically, and are billed as ₹0. Two equality filters, so no
+  /// composite index is needed and only the matching rows are read.
+  Future<List<DeliveryModel>> getZeroLitreDelivered() async {
+    final snap = await _db
+        .collection(_deliveries)
+        .where('status', isEqualTo: DeliveryStatus.delivered.name)
+        .where('quantityLitres', isEqualTo: 0)
+        .get();
+    return _visibleDeliveries(snap)..sort((a, b) => b.date.compareTo(a.date));
+  }
+
   /// Every payment across all customers whose date falls in [from]–[to]
   /// (inclusive) — powers the collection/payment report.
   Future<List<PaymentModel>> getAllPaymentsInRange(

@@ -119,7 +119,7 @@ PlannedDelivery _plan(SubscriptionModel sub, DeliveryExceptionModel? skip,
     return PlannedDelivery(
       milkType: sub.milkType,
       grade: sub.grade,
-      quantityLitres: sub.quantityLitres,
+      quantityLitres: quantityChange?.requestedQty ?? sub.quantityLitres,
       skipped: true,
       slot: sub.slot,
     );
