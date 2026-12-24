@@ -1151,7 +1151,7 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
-## Built, waiting for the user's phone check — undoing a skip brings the quantity back (24 Dec 2026)
+## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
 Branch `fix/skip-restore-quantity`. The user reported that an entry skipped
 by mistake and changed back to delivered / not delivered showed 0 L until the
@@ -1186,11 +1186,18 @@ changing its status kept that 0; delivered at 0 L was billed as ₹0.
   gave 3 L. Entry left Skipped as before. The 0 L report found **no** live
   entries, so nothing needs correcting. The refreshed bill itself was not
   opened, and the "ask for quantity" box was only checked by automated tests.
-- Release APKs (still versionCode 5, upload key) are in
-  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-skip-fix-test\`; **not installed
-  or tested yet, no phone was connected**.
-- **Open:** phone check, then merge; bump the version for a new Play release
-  of Admin and Delivery (not in 1.0.0+5); deploy Admin Web.
+- **Phone tested (25 Dec 2026, user's Redmi over wireless debugging, release
+  APKs with the same code, versionCode 5):** Admin: Morning came back at 1 L
+  ("Marked delivered (1 L)"), Evening at its own 1.5 L; both put back to
+  Skipped; 0 L report opens, empty. Delivery Boy App: opens to today's list;
+  its 0 L guard was not tried on the phone.
+- **Release 1.0.0+6 (Admin and Delivery only; Customer stays on +5):** merged
+  to `develop` and `main` locally; signed AABs in
+  `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build6\play-upload\`; Production
+  drafts opened in Play Console, waiting for the user to drop in the AABs.
+- **Open:** `git push` is refused (the PC is signed in to GitHub as an account
+  without access), so `main`/`develop` are not on GitHub yet; Admin Web not
+  deployed.
 
 ## What's DONE — Bottle or Bucket customers (18 Dec 2026, phone-tested on live data)
 
