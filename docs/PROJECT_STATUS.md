@@ -1194,8 +1194,10 @@ changing its status kept that 0; delivered at 0 L was billed as ₹0.
 - **Release 1.0.0+6 (Admin and Delivery only; Customer stays on +5):** merged
   to `develop` and `main` locally; signed AABs in
   `E:\VsCodeWorkSpace\SSD-Farm-APKs\1.0.0-build6\play-upload\`; **Delivery
-  6 (1.0.0) submitted for Play review on 25 Dec 2026** (100% rollout, managed
-  publishing off); Admin draft still waits for the user to upload its AAB.
+  and Admin 6 (1.0.0) submitted for Play review on 25 Dec 2026** (100%
+  rollout, managed publishing off, so each goes live once approved). Delivery
+  passed the quick checks; Admin's were still running. If an upload says
+  "Couldn't upload", look in Add from library first: Admin's was there.
 - **Open:** `git push` is refused (the PC is signed in to GitHub as an account
   without access), so `main`/`develop` are not on GitHub yet; Admin Web not
   deployed.
