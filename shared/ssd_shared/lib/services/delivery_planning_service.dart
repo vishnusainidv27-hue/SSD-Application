@@ -120,7 +120,7 @@ class DeliveryPlanningService {
       if (!c.active || c.assignedDeliveryBoyId == null) continue;
       final subscriptions = await firestoreService.getSubscriptions(c.id);
       if (subscriptions.isEmpty) continue;
-      final exceptions = await firestoreService.watchExceptions(c.id).first;
+      final exceptions = await firestoreService.getExceptions(c.id);
 
       for (var day = first;
           !day.isAfter(last);
@@ -472,7 +472,7 @@ class DeliveryPlanningService {
         final subs =
             subsCache[c.id] ??= await firestoreService.getSubscriptions(c.id);
         final exceptions = exceptionsCache[c.id] ??=
-            await firestoreService.watchExceptions(c.id).first;
+            await firestoreService.getExceptions(c.id);
         item = plannedDeliveriesForDate(
           subscriptions: subs,
           exceptions: exceptions,

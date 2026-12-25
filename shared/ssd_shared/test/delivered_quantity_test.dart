@@ -54,4 +54,27 @@ void main() {
     expect(saved.plannedLitres, 2);
     expect(saved.amount, 85);
   });
+
+  test('getDeliveries: one customer, oldest first, without removed rows',
+      () async {
+    final db = FakeFirebaseFirestore();
+    final firestore = FirestoreService(firestore: db);
+    Future<void> put(String id, String customer, int day,
+            {bool removed = false}) =>
+        db.collection('deliveries').doc(id).set(DeliveryModel(
+              customerId: customer,
+              date: DateTime.utc(2026, 9, day),
+              milkType: MilkType.cow,
+              quantityLitres: 1,
+              rateApplied: 60,
+              status: DeliveryStatus.pending,
+              removed: removed,
+            ).toMap());
+    await put('b', 'c1', 12);
+    await put('a', 'c1', 11);
+    await put('r', 'c1', 10, removed: true);
+    await put('x', 'c2', 11);
+    final rows = await firestore.getDeliveries('c1');
+    expect([for (final r in rows) r.date.day], [11, 12]);
+  });
 }

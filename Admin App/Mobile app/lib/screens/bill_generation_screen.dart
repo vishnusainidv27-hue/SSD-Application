@@ -84,7 +84,7 @@ class _BillGenerationScreenState extends State<BillGenerationScreen> {
         ));
       }
       final deliveries =
-          await widget.firestoreService.watchDeliveries(widget.customer.id).first;
+          await widget.firestoreService.getDeliveries(widget.customer.id);
       if (!mounted) return;
       setState(() {
         _bill = bill;

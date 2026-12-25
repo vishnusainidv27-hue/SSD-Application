@@ -716,6 +716,19 @@ class FirestoreService {
     });
   }
 
+  /// One customer's `deliveries` rows, oldest first, read once from the server
+  /// (the phone's saved copy only when offline). Use this for a one-time read,
+  /// not `watchDeliveries(...).first`: a stream's first result is the saved
+  /// copy, so a delivery boy's newer mark would be missed, and overwritten by
+  /// an Admin edit.
+  Future<List<DeliveryModel>> getDeliveries(String customerId) async {
+    final snap = await _db
+        .collection(_deliveries)
+        .where('customerId', isEqualTo: customerId)
+        .get();
+    return _visibleDeliveries(snap)..sort((a, b) => a.date.compareTo(b.date));
+  }
+
   /// Delivery rows from [snap], without rows taken off the list by
   /// [DeliveryPlanningService.syncDeliveries] (`removed`, e.g. a deactivated
   /// customer). Every delivery read goes through this, so a removed row never

@@ -104,14 +104,14 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
         await _planning.generateDeliveries(
             from: _day, to: _day, customer: widget.customer);
       }
-      final rows = await widget.firestoreService
-          .watchDeliveries(widget.customer.id)
-          .first;
+      // Read from the server, never the phone's saved copy: the delivery boy
+      // may have marked this day since, and an edit writes the whole row.
+      final rows =
+          await widget.firestoreService.getDeliveries(widget.customer.id);
       final subs =
           await widget.firestoreService.getSubscriptions(widget.customer.id);
-      final exceptions = await widget.firestoreService
-          .watchExceptions(widget.customer.id)
-          .first;
+      final exceptions =
+          await widget.firestoreService.getExceptions(widget.customer.id);
       if (!mounted) return;
       setState(() {
         _rows = [
