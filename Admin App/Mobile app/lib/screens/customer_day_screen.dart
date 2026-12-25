@@ -372,7 +372,9 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   }
 
   Future<void> _setPending(DeliveryModel entry) async {
-    final row = await _withQuantity(entry);
+    // No longer delivered: back to the planned quantity if the delivery boy
+    // had given a different one.
+    final row = await _withQuantity(entry.withQuantity(entry.originalLitres));
     if (row == null || !mounted) return;
     await _run(() => _setRow(row, status: DeliveryStatus.pending),
         'Set to pending (${_q(row.quantityLitres)}).',
@@ -427,7 +429,7 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
       ),
     );
     if (reason == null || !mounted) return;
-    final row = await _withQuantity(entry);
+    final row = await _withQuantity(entry.withQuantity(entry.originalLitres));
     if (row == null || !mounted) return;
     await _run(
       () => _setRow(row,
@@ -447,7 +449,8 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
   }
 
   Future<void> _skipRow(DeliveryModel row) => _run(
-        () => _setRow(row, status: DeliveryStatus.skipped, quantity: 0),
+        () => _setRow(row.withQuantity(row.originalLitres),
+            status: DeliveryStatus.skipped, quantity: 0),
         'Skipped.',
         notice: '${_lineLabel(row.timeSlot, row.milkType)} — no delivery',
       );

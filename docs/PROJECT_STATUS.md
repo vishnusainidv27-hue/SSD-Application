@@ -1151,6 +1151,32 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## IN PROGRESS — delivered with a different quantity at the door (25 Dec 2026, not phone-tested or released)
+
+Branch `feature/driver-delivered-quantity`. The user asked for this: a
+customer who normally takes 2 L may take only 1 L when the delivery boy is
+at the door. It is a delivery, just with another quantity.
+- **Delivery Boy App:** "Delivered, different quantity" on each unmarked card
+  and in the Change sheet. The dialog (`delivered_quantity_dialog.dart`) has
+  quick amounts and a litres box; less or more is allowed, 0 L is refused,
+  and more than 50 L (or twice the plan, if higher) is refused as a typing
+  mistake. No Admin approval is needed.
+- **Shared:** new optional `deliveries` field `plannedLitres`, set only when
+  the given quantity differs; `quantityLitres` is what was given, so bills,
+  reports and summaries need no change. `DeliveryModel.markedByDeliveryBoy`
+  sets both plus the remark "Quantity changed at delivery: 2 L → 1 L", which
+  Admin and the customer's delivery history already show. No rules change.
+- **Undo / Not delivered / Skip** (Delivery Boy App and Admin) go back to the
+  planned quantity.
+- **Bottle packing** keeps counting the planned litres (that was packed).
+- **Limits:** the customer gets no notification (only Admin may create them);
+  a bill already generated for that period is not refreshed by the delivery
+  boy's mark, Admin must re-generate it (same as every delivery boy mark).
+- Tests: shared 160, Admin 21, Admin Web 1, Delivery 12, Customer 6 pass;
+  `flutter analyze` clean in all five.
+- **Open:** the user's phone test; then merge and release (would be 1.0.0+7).
+  Delivery and Admin need the update; the Customer app does not.
+
 ## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
 Branch `fix/skip-restore-quantity`. The user reported that an entry skipped

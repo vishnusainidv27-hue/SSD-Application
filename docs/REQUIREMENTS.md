@@ -446,6 +446,8 @@ This directly implements the requested rule that any change must ask whether it 
 
 - One-tap “Mark as Delivered” button per customer per day
 
+- **“Delivered, different quantity”** (added Dec 2026): when the customer takes more or less at the door, the delivery boy enters the litres really given. It applies to that delivery only (that day, milk and slot), never to the subscription. The bill uses the litres given; Admin and the customer see “Quantity changed at delivery: 2 L → 1 L”. 0 L is refused (use Not Delivered). It can be corrected or undone with **Change**; undo and Not Delivered bring the planned quantity back
+
 - “Not Delivered” option with a mandatory reason (e.g. customer not home, gate locked, customer refused)
 
 - Optional remark/note field on every entry (delivered or not) — e.g. “left with neighbour,” “customer asked to increase quantity tomorrow”

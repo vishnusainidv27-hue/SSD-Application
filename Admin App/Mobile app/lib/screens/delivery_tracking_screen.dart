@@ -194,7 +194,12 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
     try {
       // A skipped entry is stored with 0 L: put its real quantity back, and
       // ask if it isn't known, so nothing is ever marked delivered at 0 L.
-      double? qty = await widget.planningService.quantityToRestore(entry);
+      // Not delivered goes back to the plan if the delivery boy had given a
+      // different quantity.
+      double? qty = await widget.planningService.quantityToRestore(
+          status == DeliveryStatus.delivered
+              ? entry
+              : entry.withQuantity(entry.originalLitres));
       if (!mounted) return;
       if (qty <= 0) qty = await askQuantity(context, 0);
       if (qty == null) return;

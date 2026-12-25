@@ -139,4 +139,31 @@ void main() {
     expect((await stored()).status, DeliveryStatus.delivered);
     expect((await stored()).quantityLitres, 1.5);
   });
+
+  testWidgets('2 L planned, 1 L given at the door: undone by Admin, 2 L again',
+      (tester) async {
+    DeliveryModel given() => row(DeliveryStatus.pending, 2).markedByDeliveryBoy(
+        DeliveryStatus.delivered,
+        deliveryBoyId: 'boy1',
+        givenLitres: 1);
+    await open(tester, given());
+    expect(find.textContaining('2 L → 1 L'), findsOneWidget);
+    expect(find.textContaining('amount ₹60.00'), findsOneWidget);
+    await choose(tester, 'Set to pending');
+    expect((await stored()).quantityLitres, 2);
+    expect((await stored()).plannedLitres, isNull);
+
+    await firestore.markDelivery(given());
+    await tester.pumpAndSettle();
+    await choose(tester, 'Mark not delivered…');
+    await tester.tap(find.text('Gate locked'));
+    await tester.pumpAndSettle();
+    expect((await stored()).quantityLitres, 2);
+
+    await firestore.markDelivery(given());
+    await tester.pumpAndSettle();
+    await choose(tester, 'Skip this line');
+    expect((await stored()).quantityLitres, 0);
+    expect((await stored()).quantityBeforeSkip, 2);
+  });
 }

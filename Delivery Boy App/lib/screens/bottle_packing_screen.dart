@@ -98,14 +98,15 @@ class _BottlePackingScreenState extends State<BottlePackingScreen> {
   BottlePacking _packing(_Data data) => BottlePacking.from([
         for (final d in data.rows)
           if (d.status != DeliveryStatus.skipped &&
-              d.quantityLitres > 0 &&
+              d.originalLitres > 0 &&
               d.timeSlot == _slot.slot)
             PackingLine(
               customerName: data.customers[d.customerId]?.name ?? 'Customer',
               bucket:
                   data.customers[d.customerId]?.packing == PackingType.bucket,
               milkType: d.milkType,
-              litres: d.quantityLitres,
+              // What was packed, even if less was given at the door.
+              litres: d.originalLitres,
             ),
       ]);
 

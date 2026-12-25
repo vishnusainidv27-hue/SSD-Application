@@ -31,6 +31,11 @@ class DeliveryModel {
   /// (see `DeliveryPlanningService.quantityToRestore`). Null on rows that
   /// aren't skipped, and on rows skipped before this field existed.
   final double? quantityBeforeSkip;
+
+  /// The planned quantity, set only when the delivery boy gave a different
+  /// one at the door (then [quantityLitres] is what was really given, and
+  /// billed). Undoing the mark puts this back. Null otherwise.
+  final double? plannedLitres;
   final double rateApplied;
   final DeliveryStatus status;
   final String? remark;
@@ -47,6 +52,7 @@ class DeliveryModel {
     this.grade = PriceModel.defaultGrade,
     required this.quantityLitres,
     this.quantityBeforeSkip,
+    this.plannedLitres,
     required this.rateApplied,
     required this.status,
     this.remark,
@@ -73,6 +79,45 @@ class DeliveryModel {
 
   double get amount => quantityLitres * rateApplied;
 
+  /// The quantity planned for this entry, whatever was given at the door.
+  double get originalLitres => plannedLitres ?? quantityLitres;
+
+  static String _litres(double q) =>
+      '${q == q.roundToDouble() ? q.toStringAsFixed(0) : q} L';
+
+  /// This entry as marked by [deliveryBoyId]. [givenLitres] is what the
+  /// customer really took when it differs from the plan: the plan is kept in
+  /// [plannedLitres] and the remark says what changed, so Admin and the
+  /// customer both see it. A not-delivered entry goes back to the plan.
+  DeliveryModel markedByDeliveryBoy(
+    DeliveryStatus status, {
+    required String deliveryBoyId,
+    double? givenLitres,
+    String? remark,
+  }) {
+    final planned = originalLitres;
+    final litres = status == DeliveryStatus.delivered
+        ? givenLitres ?? planned
+        : planned;
+    final changed = litres != planned;
+    return DeliveryModel(
+      customerId: customerId,
+      date: date,
+      milkType: milkType,
+      grade: grade,
+      quantityLitres: litres,
+      plannedLitres: changed ? planned : null,
+      rateApplied: rateApplied,
+      status: status,
+      remark: changed
+          ? 'Quantity changed at delivery: '
+              '${_litres(planned)} → ${_litres(litres)}'
+          : remark,
+      deliveryBoyId: deliveryBoyId,
+      timeSlot: timeSlot,
+    );
+  }
+
   /// This entry with [litres] as its quantity; everything else unchanged.
   DeliveryModel withQuantity(double litres) => DeliveryModel(
         customerId: customerId,
@@ -81,6 +126,7 @@ class DeliveryModel {
         grade: grade,
         quantityLitres: litres,
         quantityBeforeSkip: quantityBeforeSkip,
+        plannedLitres: plannedLitres,
         rateApplied: rateApplied,
         status: status,
         remark: remark,
@@ -118,6 +164,7 @@ class DeliveryModel {
       grade: data['grade'] as String? ?? PriceModel.defaultGrade,
       quantityLitres: (data['quantityLitres'] as num?)?.toDouble() ?? 0,
       quantityBeforeSkip: (data['quantityBeforeSkip'] as num?)?.toDouble(),
+      plannedLitres: (data['plannedLitres'] as num?)?.toDouble(),
       rateApplied: (data['rateApplied'] as num?)?.toDouble() ?? 0,
       status: DeliveryStatus.values.firstWhere(
         (s) => s.name == data['status'],
@@ -143,6 +190,7 @@ class DeliveryModel {
         'quantityLitres': quantityLitres,
         if (quantityBeforeSkip != null)
           'quantityBeforeSkip': quantityBeforeSkip,
+        if (plannedLitres != null) 'plannedLitres': plannedLitres,
         'rateApplied': rateApplied,
         'status': status.name,
         'remark': remark,

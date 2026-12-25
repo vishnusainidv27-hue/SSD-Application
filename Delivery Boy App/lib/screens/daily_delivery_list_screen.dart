@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/delivery_list_entry.dart';
 import 'bottle_packing_screen.dart';
+import 'delivered_quantity_dialog.dart';
 import 'delivery_summary_screen.dart';
 import 'not_delivered_dialog.dart';
 
@@ -30,16 +31,23 @@ class DailyDeliveryListScreen extends StatefulWidget {
     required this.deliveryBoyId,
     required this.firestoreService,
     required this.onSignOut,
+    this.planningService,
   });
 
   final String deliveryBoyId;
   final FirestoreService firestoreService;
   final VoidCallback onSignOut;
 
+  /// Defaults to one built from [firestoreService].
+  final DeliveryPlanningService? planningService;
+
   @override
   State<DailyDeliveryListScreen> createState() =>
       _DailyDeliveryListScreenState();
 }
+
+/// What the delivery boy can change a marked delivery to.
+enum _Mark { delivered, differentQuantity, notDelivered, undo }
 
 String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
 
@@ -142,9 +150,10 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
   Timer? _midnight;
   DateTime? _lastBuilt;
 
-  late final DeliveryPlanningService _planning = DeliveryPlanningService(
-      firestoreService: widget.firestoreService,
-      pricingService: PricingService());
+  late final DeliveryPlanningService _planning = widget.planningService ??
+      DeliveryPlanningService(
+          firestoreService: widget.firestoreService,
+          pricingService: PricingService());
 
   Stream<List<DeliveryModel>> _watchDay() => widget.firestoreService
       .watchDeliveriesForDate(widget.deliveryBoyId, _day);
@@ -283,9 +292,10 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
   }
 
   /// Saves [status] on [e]'s row: delivered / not delivered (a mark), or
-  /// pending (undo a mistaken mark).
+  /// pending (undo a mistaken mark). [givenLitres] is what the customer took
+  /// when it isn't the planned quantity.
   Future<void> _setStatus(DeliveryListEntry e, DeliveryStatus status,
-      {String? remark}) async {
+      {String? remark, double? givenLitres}) async {
     setState(() => _busy.add(e.delivery.id));
     try {
       if (status == DeliveryStatus.pending) {
@@ -294,7 +304,9 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
         // Never record a delivery of 0 L (it would be billed as ₹0): use the
         // customer's planned quantity, or send the delivery boy to Admin.
         final litres = await _planning.quantityToRestore(e.delivery);
-        if (litres <= 0 && status == DeliveryStatus.delivered) {
+        if (litres <= 0 &&
+            givenLitres == null &&
+            status == DeliveryStatus.delivered) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                 content: Text('This delivery has no quantity. Ask Admin to '
@@ -302,18 +314,13 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
           }
           return;
         }
-        await widget.firestoreService.markDelivery(DeliveryModel(
-          customerId: e.delivery.customerId,
-          date: e.delivery.date,
-          milkType: e.delivery.milkType,
-          grade: e.delivery.grade,
-          quantityLitres: litres,
-          rateApplied: e.delivery.rateApplied,
-          status: status,
-          remark: remark,
-          deliveryBoyId: widget.deliveryBoyId,
-          timeSlot: e.delivery.timeSlot,
-        ));
+        await widget.firestoreService.markDelivery(
+            e.delivery.withQuantity(litres).markedByDeliveryBoy(
+                  status,
+                  deliveryBoyId: widget.deliveryBoyId,
+                  givenLitres: givenLitres,
+                  remark: remark,
+                ));
       }
     } catch (_) {
       if (mounted) {
@@ -328,6 +335,21 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
   Future<void> _markDelivered(DeliveryListEntry e) =>
       _setStatus(e, DeliveryStatus.delivered);
 
+  /// The customer took more or less than planned at the door: asks how much,
+  /// for today only, and marks it delivered with that quantity.
+  Future<void> _markDifferentQuantity(DeliveryListEntry e) async {
+    final litres = await showDialog<double>(
+      context: context,
+      builder: (_) => DeliveredQuantityDialog(
+        customerName: e.customer.name,
+        milkLabel: _milkLabel(e.delivery.milkType),
+        plannedLitres: e.delivery.originalLitres,
+      ),
+    );
+    if (litres == null || !mounted) return; // cancelled
+    await _setStatus(e, DeliveryStatus.delivered, givenLitres: litres);
+  }
+
   Future<void> _markNotDelivered(DeliveryListEntry e) async {
     final remark = await showDialog<String>(
       context: context,
@@ -341,7 +363,7 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
   /// marked yet" so the Delivered / Not delivered buttons show again.
   Future<void> _changeStatus(DeliveryListEntry e) async {
     final current = e.delivery.status;
-    final choice = await showModalBottomSheet<DeliveryStatus>(
+    final choice = await showModalBottomSheet<_Mark>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -357,31 +379,42 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
               ListTile(
                 leading: const Icon(Icons.check_circle_outline),
                 title: const Text('Delivered'),
-                onTap: () => Navigator.pop(ctx, DeliveryStatus.delivered),
+                onTap: () => Navigator.pop(ctx, _Mark.delivered),
               ),
+            ListTile(
+              leading: const Icon(Icons.local_drink_outlined),
+              title: const Text('Delivered, different quantity'),
+              subtitle: const Text('The customer took more or less today'),
+              onTap: () => Navigator.pop(ctx, _Mark.differentQuantity),
+            ),
             if (current != DeliveryStatus.notDelivered)
               ListTile(
                 leading: const Icon(Icons.block_outlined),
                 title: const Text('Not delivered'),
                 subtitle: const Text('You will be asked for the reason'),
-                onTap: () => Navigator.pop(ctx, DeliveryStatus.notDelivered),
+                onTap: () => Navigator.pop(ctx, _Mark.notDelivered),
               ),
             ListTile(
               leading: const Icon(Icons.undo),
               title: const Text('Undo: not marked yet'),
               subtitle: const Text(
                   'Shows the Delivered / Not delivered buttons again'),
-              onTap: () => Navigator.pop(ctx, DeliveryStatus.pending),
+              onTap: () => Navigator.pop(ctx, _Mark.undo),
             ),
           ],
         ),
       ),
     );
     if (choice == null || !mounted) return;
-    if (choice == DeliveryStatus.notDelivered) {
-      await _markNotDelivered(e);
-    } else {
-      await _setStatus(e, choice);
+    switch (choice) {
+      case _Mark.delivered:
+        await _markDelivered(e);
+      case _Mark.differentQuantity:
+        await _markDifferentQuantity(e);
+      case _Mark.notDelivered:
+        await _markNotDelivered(e);
+      case _Mark.undo:
+        await _setStatus(e, DeliveryStatus.pending);
     }
   }
 
@@ -481,7 +514,11 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                 detail: e.delivery.remark,
               ),
               _changeButton(e, busy),
-            ] else if (e.delivery.status == DeliveryStatus.delivered)
+            ] else if (e.delivery.status == DeliveryStatus.delivered) ...[
+              if (e.delivery.plannedLitres != null)
+                Text(e.delivery.remark ?? '',
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
               Row(
                 children: [
                   Chip(
@@ -492,8 +529,8 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                   const Spacer(),
                   _changeButton(e, busy),
                 ],
-              )
-            else
+              ),
+            ] else ...[
               Row(
                 children: [
                   Expanded(
@@ -517,6 +554,15 @@ class _DailyDeliveryListScreenState extends State<DailyDeliveryListScreen>
                   ),
                 ],
               ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: busy ? null : () => _markDifferentQuantity(e),
+                  icon: const Icon(Icons.local_drink_outlined, size: 18),
+                  label: const Text('Delivered, different quantity'),
+                ),
+              ),
+            ],
           ],
         ),
       ),
