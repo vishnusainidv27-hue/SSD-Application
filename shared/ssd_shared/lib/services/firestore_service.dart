@@ -847,13 +847,21 @@ class FirestoreService {
         'adminEdited': true,
       });
 
+  /// Saves a delivered / not delivered mark. Merged, so Admin's `adminEdited`
+  /// flag survives: without it, undoing the mark would let
+  /// [DeliveryPlanningService.syncDeliveries] reset a quantity or an extra
+  /// delivery Admin had set for that day.
   Future<void> markDelivery(DeliveryModel delivery) {
     assert(delivery.status == DeliveryStatus.delivered ||
         delivery.status == DeliveryStatus.notDelivered);
     return _db
         .collection(_deliveries)
         .doc(delivery.id)
-        .set(delivery.toMap(markStatus: true));
+        .set({
+      'quantityBeforeSkip': FieldValue.delete(),
+      'plannedLitres': FieldValue.delete(),
+      ...delivery.toMap(markStatus: true),
+    }, SetOptions(merge: true));
   }
 
   /// Undoes a delivery boy's mark: the row goes back to `pending` (buttons

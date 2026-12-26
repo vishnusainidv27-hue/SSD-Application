@@ -258,4 +258,29 @@ void main() {
         isEmpty);
     expect((await db.collection('deliveries').get()).docs, hasLength(1));
   });
+
+  test("Admin's extra delivery survives a mark and its undo", () async {
+    // An extra delivery Admin added: not in any subscription.
+    final extra = DeliveryModel(
+      customerId: 'c1',
+      date: today,
+      milkType: MilkType.buffalo,
+      quantityLitres: 2,
+      rateApplied: 70,
+      status: DeliveryStatus.pending,
+      deliveryBoyId: 'boy1',
+    );
+    await firestoreService.saveDelivery(extra);
+    final marked = extra.markedByDeliveryBoy(DeliveryStatus.delivered,
+        deliveryBoyId: 'boy1', givenLitres: 1);
+    await firestoreService.markDelivery(marked);
+    await firestoreService.unmarkDelivery(marked);
+
+    await planning.syncDeliveries(
+        from: today, to: today, customer: customer(), today: today);
+    final row = (await firestoreService.getDeliveries('c1')).single;
+    expect(row.status, DeliveryStatus.pending);
+    expect(row.quantityLitres, 2);
+    expect(row.plannedLitres, isNull);
+  });
 }
