@@ -22,6 +22,8 @@ Companion docs in this same `docs/` folder:
   - **No Cloud Functions** — all business logic (pricing calc, bill generation,
     approval workflow) runs client-side inside the Admin app, by design, to
     stay on Spark.
+- **Admin Web stays unpublished** (user decision, 26 Dec 2026): publish only the
+  apps on Google Play. Don't deploy the Admin panel online until the user asks.
 - **Login approach**: every screen only ever shows "mobile number + password."
   Underneath, this uses Firebase Auth email/password sign-in:
   - `AuthService.normalizeMobile()` strips non-digits and keeps the **last 10**
@@ -1202,7 +1204,9 @@ at the door. It is a delivery, just with another quantity.
   online** (checked 26 Dec): `ssd-farm.web.app` holds only the privacy and
   account-deletion pages, which Google Play needs, and it has only been run
   locally. If it is ever published, use a separate Hosting site; deploying it
-  over `ssd-farm.web.app` would remove those pages. User's decision.
+  over `ssd-farm.web.app` would remove those pages.
+  **User decision (26 Dec 2026): don't publish Admin Web until they say so;
+  only the apps are published.**
 
 ## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
