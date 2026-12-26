@@ -1151,7 +1151,7 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
-## What's DONE — delivered with a different quantity at the door (25-26 Dec 2026, phone-tested; release 1.0.0+7 being prepared)
+## What's DONE — delivered with a different quantity at the door (25-26 Dec 2026, phone-tested; 1.0.0+7 submitted to Play)
 
 Branch `feature/driver-delivered-quantity`. The user asked for this: a
 customer who normally takes 2 L may take only 1 L when the delivery boy is
@@ -1193,8 +1193,11 @@ at the door. It is a delivery, just with another quantity.
 - **adb over Wi-Fi:** this PC often misses the phone's announcement; the
   phone was reachable on its port all the time. Connect straight to
   `<phone ip>:<port>` instead of waiting for `adb mdns services`.
-- **Open:** Play upload and review of 1.0.0+7 (Delivery and Admin; the
-  Customer app does not need it). Admin Web is not deployed.
+- **Release 1.0.0+7:** Delivery and Admin 7 (1.0.0) submitted for Play review
+  on 26 Dec 2026 (100% rollout, managed publishing off, so each goes live once
+  approved); quick checks were still running. Version 6 of both was published
+  on 25 Dec. The Customer app stays on +5.
+- **Open:** Play approval of version 7. Admin Web is not deployed.
 
 ## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
