@@ -1151,7 +1151,7 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
-## IN PROGRESS — delivered with a different quantity at the door (25 Dec 2026, not phone-tested or released)
+## What's DONE — delivered with a different quantity at the door (25-26 Dec 2026, phone-tested; release 1.0.0+7 being prepared)
 
 Branch `feature/driver-delivered-quantity`. The user asked for this: a
 customer who normally takes 2 L may take only 1 L when the delivery boy is
@@ -1174,8 +1174,27 @@ at the door. It is a delivery, just with another quantity.
   boy's mark, Admin must re-generate it (same as every delivery boy mark).
 - Tests: shared 160, Admin 21, Admin Web 1, Delivery 12, Customer 6 pass;
   `flutter analyze` clean in all five.
-- **Open:** the user's phone test; then merge and release (would be 1.0.0+7).
-  Delivery and Admin need the update; the Customer app does not.
+- **Two older bugs found by the phone test and fixed:**
+  - Admin's customer day screen, the bill's day list and the list builder read
+    `watchX(...).first`, which returns the phone's saved copy, so a delivery
+    boy's newer mark was missed even after Reload (and an Admin edit could
+    overwrite it). They now use one-time server reads (`getDeliveries`,
+    `getExceptions`). Rule: never use a stream's `.first` for a one-time read.
+    Bill totals were never affected.
+  - `markDelivery` replaced the whole row and dropped `adminEdited`, so after
+    an Undo the sync reset Admin's own quantity or extra delivery to the
+    subscription. It now merges and keeps the flag.
+- **Phone test (26 Dec, user's Redmi, live data, "Vishnu Test"):** 0 L
+  refused; 2 L -> 1 L saved with the note; Admin day screen after Reload 1 L,
+  Rs 85; Undo back to 2 L; entry survived an Admin restart (sync). Test
+  entry removed. Not checked on the phone: the bill, Not delivered after a
+  change, and bottle packing (automated tests or code only).
+- Tests now: shared 162, Admin 21, Admin Web 1, Delivery 12, Customer 6.
+- **adb over Wi-Fi:** this PC often misses the phone's announcement; the
+  phone was reachable on its port all the time. Connect straight to
+  `<phone ip>:<port>` instead of waiting for `adb mdns services`.
+- **Open:** Play upload and review of 1.0.0+7 (Delivery and Admin; the
+  Customer app does not need it). Admin Web is not deployed.
 
 ## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
