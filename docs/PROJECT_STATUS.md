@@ -1197,7 +1197,12 @@ at the door. It is a delivery, just with another quantity.
   on 26 Dec 2026 (100% rollout, managed publishing off, so each goes live once
   approved); quick checks were still running. Version 6 of both was published
   on 25 Dec. The Customer app stays on +5.
-- **Open:** Play approval of version 7. Admin Web is not deployed.
+- **GitHub:** `main`, `develop` and this branch pushed 26 Dec 2026.
+- **Open:** Play approval of version 7. **Admin Web has never been published
+  online** (checked 26 Dec): `ssd-farm.web.app` holds only the privacy and
+  account-deletion pages, which Google Play needs, and it has only been run
+  locally. If it is ever published, use a separate Hosting site; deploying it
+  over `ssd-farm.web.app` would remove those pages. User's decision.
 
 ## What's DONE — undoing a skip brings the quantity back (24 Dec 2026)
 
