@@ -309,7 +309,9 @@ other grades of the *same* milk type.
 
 - Approved changes automatically update the delivery plan and the Delivery Boy's list for that date
 
-- Full history of who requested what and when, and the Admin's decision
+- Full history of who requested what and when, and the Admin's decision: the **History** tab (added 31 Dec 2026 at the client's request) shows any one day, past or upcoming, by **Delivery day** (what applies to that day's milk) or **Asked / answered** (what was handled that day, shift changes included), filtered by All / Pending / Approved / Rejected
+
+- Admin can modify an answered request from History: change its quantity, cancel an approval, or approve a rejected one. A modification applies **from today**: days gone by, and deliveries already marked, stay as they were. The customer is notified
 
 ## 4.8 Delivery Boy Management
 
@@ -505,7 +507,7 @@ Illustrative collection structure; final field-level schema to be confirmed duri
 | users              | uid, role (admin/customer/deliveryBoy), name, mobile, passwordHash/authRef, status                                                       | One collection for all roles, filtered by role                   |
 | customers          | userRef, societyName, blockName, floor, flatNumber, landmark, finalAddress, geo(lat,lng), assignedDeliveryBoyRef, defaultSubscription    | Linked 1:1 with a users doc                                      |
 | subscriptions      | customerRef, milkType, quantity, frequency, startDate, status                                                                            | One or two docs per customer if “Both” milk types                |
-| deliveryExceptions | customerRef, date, type (skip/quantityChange), requestedQty, appliesFrom (single/onward), status (pending/approved/rejected), approvedBy | Drives both the approval queue and the delivery-boy's daily list |
+| deliveryExceptions | customerRef, date, type (skip/quantityChange), requestedQty, appliesFrom (single/onward), endDate (an onward change Admin stopped), status (pending/approved/rejected), approvedBy, createdAt, answeredAt | Drives both the approval queue and the delivery-boy's daily list |
 | deliveries         | customerRef, date, milkType, quantity, rateApplied, status (delivered/notDelivered/skipped), remark, deliveryBoyRef, timestamp           | One doc per customer per day — the core transactional record     |
 | priceList          | milkType, rate, effectiveFrom, effectiveTo, changedBy                                                                                    | Append-only; never edit a closed price record                    |
 | bills              | customerRef, periodFrom, periodTo, lineItems[], totalAmount, previousDue, amountPaid, netPayable, status                                 | Generated from `deliveries` + `priceList`                        |

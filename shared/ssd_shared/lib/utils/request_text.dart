@@ -31,6 +31,12 @@ String requestDates(List<DeliveryExceptionModel> group) {
     return '${_short.format(first.date)} to '
         '${_full.format(group.last.date)} (${group.length} days)';
   }
+  if (first.endDate != null) {
+    return first.endDate == first.date
+        ? '${_full.format(first.date)} (stopped)'
+        : '${_short.format(first.date)} to ${_full.format(first.endDate!)} '
+            '(stopped)';
+  }
   if (first.appliesFrom == ExceptionScope.onward) {
     return 'From ${_full.format(first.date)}'
         '${first.isResume ? '' : ' until changed'}';

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/delivery_planner.dart';
 import '../models/bill_model.dart';
 import '../models/customer_model.dart';
 import '../models/delivery_boy_model.dart';
@@ -425,26 +426,12 @@ class FirestoreService {
     required bool approve,
     required String adminUid,
     String? note,
-  }) {
-    assert(request.status == ExceptionStatus.pending);
-    final batch = _db.batch();
-    batch.update(_db.collection(_exceptions).doc(request.id), {
-      'status':
-          (approve ? ExceptionStatus.approved : ExceptionStatus.rejected).name,
-      'approvedBy': adminUid,
-      'note': note,
-    });
-    final what = _requestSummary([request]);
-    _addNotification(
-      batch: batch,
-      targetUserRef: request.customerId,
-      type: approve ? 'requestApproved' : 'requestRejected',
-      message: approve
-          ? 'Admin approved $what.'
-          : 'Admin rejected $what.${note == null || note.isEmpty ? '' : ' Note: $note'}',
-    );
-    return batch.commit();
-  }
+  }) =>
+      respondToRequests(
+          requests: [request],
+          approve: approve,
+          adminUid: adminUid,
+          note: note);
 
   /// "your request to skip delivery on 2027-01-05", for the notification that
   /// answers it. Covers one day, a range, and "until changed".
@@ -476,22 +463,32 @@ class FirestoreService {
     required String adminUid,
     String? note,
   }) {
-    if (requests.length == 1) {
-      return respondToRequest(
-          request: requests.single,
-          approve: approve,
-          adminUid: adminUid,
-          note: note);
-    }
     assert(requests.every((r) => r.status == ExceptionStatus.pending));
+    return _answer(requests, approve: approve, adminUid: adminUid, note: note);
+  }
+
+  /// Saves one decision for [requests] and one notification. With
+  /// [onwardFrom], an open-ended one that began earlier starts then instead.
+  Future<void> _answer(
+    List<DeliveryExceptionModel> requests, {
+    required bool approve,
+    required String adminUid,
+    String? note,
+    DateTime? onwardFrom,
+  }) {
     final batch = _db.batch();
     for (final r in requests) {
       batch.update(_db.collection(_exceptions).doc(r.id), {
+        if (onwardFrom != null &&
+            r.appliesFrom == ExceptionScope.onward &&
+            r.date.isBefore(onwardFrom))
+          'date': PriceModel.dayToTimestamp(onwardFrom),
         'status':
             (approve ? ExceptionStatus.approved : ExceptionStatus.rejected)
                 .name,
         'approvedBy': adminUid,
         'note': note,
+        'answeredAt': FieldValue.serverTimestamp(),
       });
     }
     final what = _requestSummary(requests);
@@ -504,6 +501,238 @@ class FirestoreService {
           : 'Admin rejected $what.${note == null || note.isEmpty ? '' : ' Note: $note'}',
     );
     return batch.commit();
+  }
+
+  // --------------------------------------------- request history (Admin)
+
+  /// Every skip / quantity change that concerns delivery day [day], whatever
+  /// its status: dated that day, or an open-ended one running then. Whole
+  /// groups, so a range shows all its days. Newest first.
+  Future<List<List<DeliveryExceptionModel>>> getRequestsForDay(
+      DateTime day) async {
+    final on = PriceModel.dateOnly(day);
+    final col = _db.collection(_exceptions);
+    final results = await Future.wait([
+      col.where('date', isEqualTo: PriceModel.dayToTimestamp(on)).get(),
+      col.where('appliesFrom', isEqualTo: ExceptionScope.onward.name).get(),
+    ]);
+    final onward = [
+      for (final d in results[1].docs) DeliveryExceptionModel.fromFirestore(d),
+    ];
+    return _wholeGroups([
+      for (final d in results[0].docs) DeliveryExceptionModel.fromFirestore(d),
+      for (final e in onward)
+        if (e.date.isBefore(on) &&
+            e.status != ExceptionStatus.rejected &&
+            !e.isResume &&
+            !isReplacedBy(
+                e,
+                [
+                  for (final o in onward)
+                    if (o.customerId == e.customerId) o
+                ],
+                on))
+          e,
+    ]);
+  }
+
+  /// Every skip / quantity change asked for, answered or modified on the
+  /// calendar day [day], whatever days it is for. Newest first.
+  Future<List<List<DeliveryExceptionModel>>> getRequestsHandledOn(
+      DateTime day) async {
+    final results = await _handledOn(_exceptions, day);
+    return _wholeGroups([
+      for (final d in results) DeliveryExceptionModel.fromFirestore(d),
+    ]);
+  }
+
+  /// Shift-change requests asked for or answered on [day], newest first.
+  Future<List<ShiftRequestModel>> getShiftRequestsHandledOn(
+      DateTime day) async {
+    final byId = {
+      for (final d in await _handledOn(_shiftRequests, day))
+        d.id: ShiftRequestModel.fromFirestore(d),
+    };
+    return byId.values.toList()
+      ..sort((a, b) => _newestFirst(a.createdAt, b.createdAt));
+  }
+
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _handledOn(
+      String collection, DateTime day) async {
+    final from = Timestamp.fromDate(DateTime(day.year, day.month, day.day));
+    final to = Timestamp.fromDate(DateTime(day.year, day.month, day.day + 1));
+    final results = await Future.wait([
+      for (final field in ['createdAt', 'answeredAt'])
+        _db
+            .collection(collection)
+            .where(field, isGreaterThanOrEqualTo: from)
+            .where(field, isLessThan: to)
+            .get(),
+    ]);
+    return [for (final r in results) ...r.docs];
+  }
+
+  static int _newestFirst(DateTime? a, DateTime? b) =>
+      (b ?? DateTime(0)).compareTo(a ?? DateTime(0));
+
+  /// [found] with the other days of their groups added, as display entries
+  /// ([groupRequests]) that contain at least one of the found requests.
+  Future<List<List<DeliveryExceptionModel>>> _wholeGroups(
+      List<DeliveryExceptionModel> found) async {
+    final all = {for (final e in found) e.id: e};
+    final foundIds = all.keys.toSet();
+    final groupIds = {
+      for (final e in found)
+        if (e.groupId != null) e.groupId!,
+    }.toList();
+    for (var i = 0; i < groupIds.length; i += 30) {
+      final snap = await _db
+          .collection(_exceptions)
+          .where('groupId', whereIn: groupIds.skip(i).take(30).toList())
+          .get();
+      for (final d in snap.docs) {
+        all[d.id] = DeliveryExceptionModel.fromFirestore(d);
+      }
+    }
+    return [
+      for (final g in groupRequests(all.values.toList()))
+        if (g.any((e) => foundIds.contains(e.id))) g,
+    ]..sort((a, b) => _newestFirst(a.first.createdAt, b.first.createdAt));
+  }
+
+  /// The days of [group] a modification applies to: today and later. Days gone
+  /// by stay as they were, so a skip that is already running never turns past
+  /// "no milk" days back into milk due. Only a request that is entirely in the
+  /// past is modified as a whole (Admin correcting it on purpose).
+  static List<DeliveryExceptionModel> _fromToday(
+      List<DeliveryExceptionModel> group, DateTime today) {
+    final later = [
+      for (final e in group)
+        if (!e.date.isBefore(today)) e,
+    ];
+    return later.isEmpty ? group : later;
+  }
+
+  /// An open-ended change that began before [today] and is still running.
+  static bool _isRunning(DeliveryExceptionModel e, DateTime today) =>
+      e.appliesFrom == ExceptionScope.onward &&
+      e.date.isBefore(today) &&
+      (e.endDate == null || !e.endDate!.isBefore(today));
+
+  static DateTime _dayBefore(DateTime d) =>
+      DateTime(d.year, d.month, d.day - 1);
+
+  /// Admin takes back approved requests, from today on (see [_fromToday]): a
+  /// running open-ended one is stopped after yesterday, other days become
+  /// rejected with [note]. A change Admin made directly is simply removed. The
+  /// customer is told.
+  Future<void> cancelApprovedRequests({
+    required List<DeliveryExceptionModel> group,
+    required String adminUid,
+    String? note,
+    DateTime? today,
+  }) {
+    assert(group.every((e) => e.status == ExceptionStatus.approved));
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    final batch = _db.batch();
+    final targets = _fromToday(group, now);
+    for (final e in targets) {
+      final ref = _db.collection(_exceptions).doc(e.id);
+      if (_isRunning(e, now)) {
+        batch.update(ref, {
+          'endDate': PriceModel.dayToTimestamp(_dayBefore(now)),
+          'approvedBy': adminUid,
+          'note': note,
+          'answeredAt': FieldValue.serverTimestamp(),
+        });
+      } else if (e.isAdminMade) {
+        batch.delete(ref);
+      } else {
+        batch.update(ref, {
+          'status': ExceptionStatus.rejected.name,
+          'approvedBy': adminUid,
+          'note': note,
+          'answeredAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    final running = _isRunning(targets.first, now);
+    _addNotification(
+      batch: batch,
+      targetUserRef: group.first.customerId,
+      type: 'requestRejected',
+      message: 'Admin cancelled ${_requestSummary(targets)}'
+          '${running ? ', from today' : ''}.'
+          '${note == null || note.isEmpty ? '' : ' Note: $note'}',
+    );
+    return batch.commit();
+  }
+
+  /// Admin changes the litres of an approved quantity change, from today on
+  /// (see [_fromToday]). It keeps its place among the customer's other
+  /// requests (`createdAt`), so a newer request still wins over it.
+  Future<void> changeApprovedQuantity({
+    required List<DeliveryExceptionModel> group,
+    required double litres,
+    required String adminUid,
+    DateTime? today,
+  }) {
+    assert(group.every((e) =>
+        e.status == ExceptionStatus.approved &&
+        e.type == ExceptionType.quantityChange &&
+        !e.isResume));
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    final batch = _db.batch();
+    final targets = _fromToday(group, now);
+    for (final e in targets) {
+      final ref = _db.collection(_exceptions).doc(e.id);
+      if (_isRunning(e, now)) {
+        // Past days keep the old litres: end it and carry on from today.
+        batch.update(ref, {
+          'endDate': PriceModel.dayToTimestamp(_dayBefore(now)),
+          'answeredAt': FieldValue.serverTimestamp(),
+        });
+        batch.set(_db.collection(_exceptions).doc(), {
+          ...e.toMap(),
+          'date': PriceModel.dayToTimestamp(now),
+          'requestedQty': litres,
+          'approvedBy': adminUid,
+          'createdAt': e.createdAt == null
+              ? FieldValue.serverTimestamp()
+              : Timestamp.fromDate(e.createdAt!),
+          'answeredAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        batch.update(ref, {
+          'requestedQty': litres,
+          'approvedBy': adminUid,
+          'answeredAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    final running = _isRunning(targets.first, now);
+    final qty = litres < 1 ? '${(litres * 1000).round()} ml' : '$litres L';
+    _addNotification(
+      batch: batch,
+      targetUserRef: group.first.customerId,
+      type: 'requestApproved',
+      message: 'Admin changed ${_requestSummary(targets)} to $qty'
+          '${running ? ', from today' : ''}.',
+    );
+    return batch.commit();
+  }
+
+  /// Admin approves a request they rejected before, from today on (see
+  /// [_fromToday]).
+  Future<void> approveRejectedRequests({
+    required List<DeliveryExceptionModel> group,
+    required String adminUid,
+    DateTime? today,
+  }) {
+    assert(group.every((e) => e.status == ExceptionStatus.rejected));
+    final now = PriceModel.dateOnly(today ?? DateTime.now());
+    return _answer(_fromToday(group, now),
+        approve: true, adminUid: adminUid, onwardFrom: now);
   }
 
   // ---------------------------------------------------------- shift requests
@@ -588,6 +817,7 @@ class FirestoreService {
               .name,
       'decidedBy': adminUid,
       'note': note,
+      'answeredAt': FieldValue.serverTimestamp(),
     });
     if (approve) {
       await _addShiftMove(batch, request.customerId, request.toShift);

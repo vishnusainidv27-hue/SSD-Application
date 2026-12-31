@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
-/// Central inbox of every customer's pending change/skip request
-/// (Requirements §4.7). Approve or reject with an optional note; approving
-/// takes effect immediately since the dashboard/history already read
-/// exceptions live — there's no separate "apply to the delivery plan" step.
+import 'request_history_view.dart';
+
+/// Central inbox of every customer's pending change/skip request, and the
+/// history of all of them by day ([RequestHistoryView]) (Requirements §4.7).
+/// Approve or reject with an optional note; approving takes effect immediately
+/// since the dashboard/history already read exceptions live — there's no
+/// separate "apply to the delivery plan" step.
 class ApprovalQueueScreen extends StatefulWidget {
   const ApprovalQueueScreen({
     super.key,
@@ -46,7 +49,7 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
     if (!approve) {
       note = await showDialog<String>(
         context: context,
-        builder: (_) => const _RejectNoteDialog(),
+        builder: (_) => const RejectNoteDialog(),
       );
       if (note == null) return; // cancelled
     }
@@ -91,7 +94,7 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
     if (!approve) {
       note = await showDialog<String>(
         context: context,
-        builder: (_) => const _RejectNoteDialog(),
+        builder: (_) => const RejectNoteDialog(),
       );
       if (note == null) return; // cancelled
     }
@@ -198,93 +201,127 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Approval queue')),
-      body: StreamBuilder<List<ShiftRequestModel>>(
-        stream: _pendingShifts,
-        builder: (context, shiftSnap) =>
-            StreamBuilder<List<DeliveryExceptionModel>>(
-          stream: _pending,
-          builder: (context, snapshot) {
-            if (snapshot.hasError || shiftSnap.hasError) {
-              return const EmptyState(
-                icon: Icons.error_outline,
-                message: 'Could not load requests. Check your connection.',
-              );
-            }
-            if (!snapshot.hasData || !shiftSnap.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final shiftRequests = shiftSnap.data!;
-            final requests = groupRequests(snapshot.data!);
-            if (requests.isEmpty && shiftRequests.isEmpty) {
-              return const EmptyState(
-                  icon: Icons.check_circle_outline,
-                  message: 'No pending requests.');
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.all(12),
-              itemCount: shiftRequests.length + requests.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                if (index < shiftRequests.length) {
-                  return _shiftCard(shiftRequests[index]);
-                }
-                final group = requests[index - shiftRequests.length];
-                final request = group.first;
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FutureBuilder<CustomerModel?>(
-                          future: _customerFor(request.customerId),
-                          builder: (context, custSnap) => Text(
-                            custSnap.data?.name ?? 'Loading…',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(requestDates(group)),
-                        const SizedBox(height: 4),
-                        Text(describeRequest(request)),
-                        if (DateUtils.isSameDay(
-                            request.date, DateTime.now())) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'Starts today. Answer before the milk goes out: '
-                            'a delivery already marked is not changed.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        _decisionButtons(() => _respond(group, false),
-                            () => _respond(group, true)),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Approval queue'),
+          bottom: const TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: AppTheme.brandGold,
+            tabs: [Tab(text: 'Pending'), Tab(text: 'History')],
+          ),
         ),
+        body: TabBarView(children: [
+          _pendingList(),
+          RequestHistoryView(
+            authService: widget.authService,
+            firestoreService: widget.firestoreService,
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _pendingList() {
+    return StreamBuilder<List<ShiftRequestModel>>(
+      stream: _pendingShifts,
+      builder: (context, shiftSnap) =>
+          StreamBuilder<List<DeliveryExceptionModel>>(
+        stream: _pending,
+        builder: (context, snapshot) {
+          if (snapshot.hasError || shiftSnap.hasError) {
+            return const EmptyState(
+              icon: Icons.error_outline,
+              message: 'Could not load requests. Check your connection.',
+            );
+          }
+          if (!snapshot.hasData || !shiftSnap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final shiftRequests = shiftSnap.data!;
+          final requests = groupRequests(snapshot.data!);
+          if (requests.isEmpty && shiftRequests.isEmpty) {
+            return const EmptyState(
+                icon: Icons.check_circle_outline,
+                message: 'No pending requests.');
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(12),
+            itemCount: shiftRequests.length + requests.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              if (index < shiftRequests.length) {
+                return _shiftCard(shiftRequests[index]);
+              }
+              final group = requests[index - shiftRequests.length];
+              final request = group.first;
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FutureBuilder<CustomerModel?>(
+                        future: _customerFor(request.customerId),
+                        builder: (context, custSnap) => Text(
+                          custSnap.data?.name ?? 'Loading…',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(requestDates(group)),
+                      const SizedBox(height: 4),
+                      Text(describeRequest(request)),
+                      if (DateUtils.isSameDay(
+                          request.date, DateTime.now())) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Starts today. Answer before the milk goes out: '
+                          'a delivery already marked is not changed.',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      _decisionButtons(() => _respond(group, false),
+                          () => _respond(group, true)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
 }
 
-class _RejectNoteDialog extends StatefulWidget {
-  const _RejectNoteDialog();
+/// Asks for an optional note to the customer. Pops the note ('' = none), or
+/// null if Admin backs out.
+class RejectNoteDialog extends StatefulWidget {
+  const RejectNoteDialog({
+    super.key,
+    this.title = 'Reject request',
+    this.body,
+    this.action = 'Reject',
+  });
+
+  final String title;
+
+  /// What will happen, above the note.
+  final String? body;
+  final String action;
 
   @override
-  State<_RejectNoteDialog> createState() => _RejectNoteDialogState();
+  State<RejectNoteDialog> createState() => _RejectNoteDialogState();
 }
 
-class _RejectNoteDialogState extends State<_RejectNoteDialog> {
+class _RejectNoteDialogState extends State<RejectNoteDialog> {
   final _controller = TextEditingController();
 
   @override
@@ -296,24 +333,36 @@ class _RejectNoteDialogState extends State<_RejectNoteDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Reject request'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          labelText: 'Note for the customer (optional)',
-          border: OutlineInputBorder(),
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.body != null) ...[
+              Text(widget.body!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            TextField(
+              controller: _controller,
+              autofocus: widget.body == null,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Note for the customer (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(widget.body == null ? 'Cancel' : 'Back'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('Reject'),
+          child: Text(widget.action),
         ),
       ],
     );

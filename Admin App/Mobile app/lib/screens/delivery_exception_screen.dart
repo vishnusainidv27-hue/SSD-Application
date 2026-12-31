@@ -146,7 +146,13 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
 
   Future<void> _delete(DeliveryExceptionModel e) async {
     try {
-      await widget.firestoreService.deleteException(e.id);
+      if (_isRunning(e, _today)) {
+        // Stop it from today; deleting it would also undo the days gone by.
+        await widget.firestoreService.cancelApprovedRequests(
+            group: [e], adminUid: widget.authService.currentUserId ?? '');
+      } else {
+        await widget.firestoreService.deleteException(e.id);
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -343,7 +349,9 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
                     subtitle:
                         Text('${describeRequest(e)}${_statusSuffix(e) ?? ''}'),
                     trailing: IconButton(
-                      tooltip: 'Remove',
+                      tooltip: _isRunning(e, _today)
+                          ? 'Stop from today'
+                          : 'Remove',
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => _delete(e),
                     ),

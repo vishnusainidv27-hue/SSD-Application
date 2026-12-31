@@ -26,6 +26,10 @@ class ShiftRequestModel {
   final String? note;
   final DateTime? createdAt;
 
+  /// When Admin answered it. Null while pending, and on requests answered
+  /// before this was recorded.
+  final DateTime? answeredAt;
+
   const ShiftRequestModel({
     this.id = '',
     required this.customerId,
@@ -35,6 +39,7 @@ class ShiftRequestModel {
     this.decidedBy,
     this.note,
     this.createdAt,
+    this.answeredAt,
   });
 
   bool get isPending => status == ShiftRequestStatus.pending;
@@ -54,6 +59,7 @@ class ShiftRequestModel {
       decidedBy: data['decidedBy'] as String?,
       note: data['note'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      answeredAt: (data['answeredAt'] as Timestamp?)?.toDate(),
     );
   }
 

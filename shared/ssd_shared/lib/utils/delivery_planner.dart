@@ -113,15 +113,16 @@ bool _endsSkip(DeliveryExceptionModel change, DeliveryExceptionModel skip) {
 
 /// Whether the approved, open-ended [e] has been replaced by a newer
 /// open-ended one that has started by [day] and covers all of [e]'s milk and
-/// slots, so it no longer has any effect from then on.
+/// slots, or stopped by Admin before [day], so it no longer has any effect.
 bool isReplacedBy(DeliveryExceptionModel e,
     List<DeliveryExceptionModel> exceptions, DateTime day) {
   final on = PriceModel.dateOnly(day);
+  if (e.endDate != null && on.isAfter(e.endDate!)) return true;
   return exceptions.any((o) =>
       o.id != e.id &&
       o.status == ExceptionStatus.approved &&
       o.appliesFrom == ExceptionScope.onward &&
-      !o.date.isAfter(on) &&
+      _covers(o, on) &&
       (o.milkType == null || o.milkType == e.milkType) &&
       (o.slot == null || o.slot == e.slot) &&
       switch ((e.type, o.type)) {
@@ -152,7 +153,8 @@ List<DeliveryModel> markedDeliveries(
 
 bool _covers(DeliveryExceptionModel e, DateTime day) {
   return e.appliesFrom == ExceptionScope.onward
-      ? !day.isBefore(e.date)
+      ? !day.isBefore(e.date) &&
+          (e.endDate == null || !day.isAfter(e.endDate!))
       : e.date == day;
 }
 

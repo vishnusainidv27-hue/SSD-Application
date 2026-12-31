@@ -45,6 +45,14 @@ class DeliveryExceptionModel {
   final String? note;
   final DateTime? createdAt;
 
+  /// When Admin last answered or modified it. Null while pending, and on
+  /// requests answered before this was recorded.
+  final DateTime? answeredAt;
+
+  /// The last day of an [ExceptionScope.onward] change that Admin stopped
+  /// (see `FirestoreService.cancelApprovedRequests`). Null = still running.
+  final DateTime? endDate;
+
   /// Shared by the one-per-day requests a customer sends together (a skip
   /// for several days in a row), so Admin can approve or reject them as one
   /// and the customer can edit or cancel them as one. Null for a single
@@ -64,11 +72,17 @@ class DeliveryExceptionModel {
     this.approvedBy,
     this.note,
     this.createdAt,
+    this.answeredAt,
+    this.endDate,
     this.groupId,
   })  : date = PriceModel.dateOnly(date),
         milkType = milkType,
         appliesFrom = appliesFrom,
         id = id ?? idFor(customerId, date, milkType, type, slot);
+
+  /// Whether Admin set this directly (calendar) rather than a customer asking
+  /// for it: Admin's are saved under the deterministic id.
+  bool get isAdminMade => id == idFor(customerId, date, milkType, type, slot);
 
   /// A "start milk again" request, which ends an open-ended skip.
   bool get isResume =>
@@ -121,10 +135,15 @@ class DeliveryExceptionModel {
       note: data['note'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       groupId: data['groupId'] as String?,
+      answeredAt: (data['answeredAt'] as Timestamp?)?.toDate(),
+      endDate: data['endDate'] == null
+          ? null
+          : PriceModel.dayFromTimestamp(data['endDate'] as Timestamp),
     );
   }
 
-  /// Firestore representation. `createdAt` is set by the service.
+  /// Firestore representation. `createdAt` and `answeredAt` are set by the
+  /// service.
   Map<String, dynamic> toMap() => {
         'customerId': customerId,
         'date': PriceModel.dayToTimestamp(date),
@@ -137,17 +156,23 @@ class DeliveryExceptionModel {
         'approvedBy': approvedBy,
         'note': note,
         if (groupId != null) 'groupId': groupId,
+        if (endDate != null) 'endDate': PriceModel.dayToTimestamp(endDate!),
       };
 }
 
 /// Customer requests bunched for display: requests that share a
 /// [DeliveryExceptionModel.groupId] become one entry (sorted by date), every
-/// other request is its own entry. Keeps the order of first appearance.
+/// other request is its own entry. Days of a group that Admin later answered or
+/// changed differently (e.g. cancelled from today on) become their own entry.
+/// Keeps the order of first appearance.
 List<List<DeliveryExceptionModel>> groupRequests(
     List<DeliveryExceptionModel> requests) {
   final groups = <String, List<DeliveryExceptionModel>>{};
   for (final r in requests) {
-    groups.putIfAbsent(r.groupId ?? 'single:${r.id}', () => []).add(r);
+    final key = r.groupId == null
+        ? 'single:${r.id}'
+        : '${r.groupId}|${r.status.name}|${r.requestedQty}';
+    groups.putIfAbsent(key, () => []).add(r);
   }
   return [
     for (final g in groups.values) g..sort((a, b) => a.date.compareTo(b.date)),

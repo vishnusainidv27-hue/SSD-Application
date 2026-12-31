@@ -1153,6 +1153,34 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## BUILT, tested on the phone with test data, user's own check pending — Admin request history (31 Dec 2026)
+
+Same branch, `feature/customer-request-periods` (not merged). Client request:
+see the approved requests of a day, so they can be modified if needed.
+- **Admin → Approval queue** now has two tabs, **Pending** and **History**
+  (`request_history_view.dart`): previous / next day or a date picker,
+  Delivery day or Asked / answered, status filter. Cards show when it was
+  asked and answered, and "Set by Admin" for calendar changes. Actions: Change
+  quantity, Cancel approval, Approve instead, Approve / Reject (pending), Open
+  calendar. Shift changes are listed view-only. Admin Web shares the screen.
+- **Modifications apply from today** (`cancelApprovedRequests`,
+  `changeApprovedQuantity`, `approveRejectedRequests`). A running open-ended
+  change gets an `endDate` of yesterday instead of being rejected or deleted;
+  otherwise the delivery sync would turn past skipped days back into milk due.
+  The calendar's Remove had that same problem and now stops it from today.
+- New fields: `answeredAt` (requests and shift requests; empty on ones answered
+  before this build, so those are found by the day they were asked) and
+  `endDate`. No Firestore rule or index change.
+- A modified request keeps its place in "newest wins": changing the litres of
+  an older request has no effect on days a newer one already covers. Use the
+  calendar to set such a day directly.
+- **Tests:** shared 189, Customer 10, Admin 23, Delivery 12 pass; analyze
+  clean. Phone (TEST app, local emulator): filters, dates, quantity change,
+  and stopping a skip begun 3 days earlier (past days stayed skipped, today's
+  milk came back).
+- **Release order** (below) applies here too: older Delivery and Customer
+  builds ignore `endDate`, so they would keep applying a change Admin stopped.
+
 ## BUILT, tested on the phone with test data, user's own check pending — requests for one day, several days or until changed (31 Dec 2026)
 
 Branch `feature/customer-request-periods` (not merged). Client request:
