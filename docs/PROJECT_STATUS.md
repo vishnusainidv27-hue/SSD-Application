@@ -1167,6 +1167,9 @@ every day's milk. They also said **do not delete anything**.
   chose not to wait for the other two, so the order above was not kept. Until
   every driver and Admin phone runs +8, do not approve a skip "Until I change
   it": older builds count it as one day.
+- The Customer +8 bundle was built with formatting-only edits to the bill, home
+  and delivery history screens; they are committed now, no change in behaviour.
+- All three passed Google's quick checks and are in review (31 Dec 2026).
 - Git: pushed to feature, develop and main. A 403 on push means the wrong GitHub
   account is active in `gh`; the repository owner's account must be active.
 

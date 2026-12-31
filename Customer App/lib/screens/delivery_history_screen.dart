@@ -77,7 +77,8 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
                     '${DateFormat('dd-MMM').format(_range!.end)}'),
             selected: _range != null,
             onSelected: (_) => _pickRange(),
-            onDeleted: _range == null ? null : () => setState(() => _range = null),
+            onDeleted:
+                _range == null ? null : () => setState(() => _range = null),
           ),
           const SizedBox(width: 8),
           for (final t in MilkType.values) ...[
@@ -109,7 +110,8 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
         child: Icon(Icons.local_drink_outlined, color: color),
       ),
       title: Text(_dateFormat.format(d.date)),
-      subtitle: Text('${_milkLabel(d.milkType)} · ${d.timeSlot.label} · ${d.quantityLitres} L · '
+      subtitle: Text(
+          '${_milkLabel(d.milkType)} · ${d.timeSlot.label} · ${d.quantityLitres} L · '
           '${_statusLabel(d.status)}'
           '${d.remark == null || d.remark!.isEmpty ? '' : '\n${d.remark}'}'),
       isThreeLine: d.remark != null && d.remark!.isNotEmpty,
@@ -130,7 +132,7 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
             return const EmptyState(
               icon: Icons.error_outline,
               message: 'Could not load your deliveries. Check your '
-                    'connection and try again.',
+                  'connection and try again.',
             );
           }
           if (!snapshot.hasData) {

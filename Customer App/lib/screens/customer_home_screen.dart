@@ -36,12 +36,13 @@ class CustomerHomeScreen extends StatelessWidget {
             icon: const Icon(Icons.person_outline),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) =>
-                    ProfileScreen(customerId: customerId, firestoreService: firestoreService),
+                builder: (_) => ProfileScreen(
+                    customerId: customerId, firestoreService: firestoreService),
               ),
             ),
           ),
-          NotificationCentre(userId: customerId, firestoreService: firestoreService),
+          NotificationCentre(
+              userId: customerId, firestoreService: firestoreService),
           const AdPrivacyOptionsButton(),
           IconButton(
             tooltip: 'Log out',
@@ -55,13 +56,16 @@ class CustomerHomeScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            _WelcomeHeader(customerId: customerId, firestoreService: firestoreService),
-            const SectionHeader('Your delivery', icon: Icons.local_shipping_outlined),
+            _WelcomeHeader(
+                customerId: customerId, firestoreService: firestoreService),
+            const SectionHeader('Your delivery',
+                icon: Icons.local_shipping_outlined),
             _UpcomingDeliveryCard(
               customerId: customerId,
               firestoreService: firestoreService,
             ),
-            const SectionHeader('Billing', icon: Icons.account_balance_wallet_outlined),
+            const SectionHeader('Billing',
+                icon: Icons.account_balance_wallet_outlined),
             _OutstandingCard(
               customerId: customerId,
               firestoreService: firestoreService,
@@ -121,7 +125,8 @@ class CustomerHomeScreen extends StatelessWidget {
 }
 
 class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader({required this.customerId, required this.firestoreService});
+  const _WelcomeHeader(
+      {required this.customerId, required this.firestoreService});
 
   final String customerId;
   final FirestoreService firestoreService;
@@ -137,13 +142,14 @@ class _WelcomeHeader extends StatelessWidget {
         return Card(
           margin: const EdgeInsets.only(bottom: AppSpacing.sm),
           color: AppTheme.brandNavy,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) =>
-                    ProfileScreen(customerId: customerId, firestoreService: firestoreService),
+                builder: (_) => ProfileScreen(
+                    customerId: customerId, firestoreService: firestoreService),
               ),
             ),
             child: Padding(
@@ -151,7 +157,8 @@ class _WelcomeHeader extends StatelessWidget {
               child: Row(
                 children: [
                   customer == null
-                      ? const CircleAvatar(radius: 26, backgroundColor: Colors.white24)
+                      ? const CircleAvatar(
+                          radius: 26, backgroundColor: Colors.white24)
                       : CustomerAvatar(customer: customer, radius: 26),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
@@ -162,16 +169,16 @@ class _WelcomeHeader extends StatelessWidget {
                           (name == null || name.trim().isEmpty)
                               ? 'Welcome back'
                               : 'Welcome back, ${name.trim().split(' ').first}',
-                          style: theme.textTheme.titleLarge
-                              ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           customer == null
                               ? 'Here\'s what\'s happening with your milk.'
                               : '${customer.shift.label} delivery shift',
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white.withValues(alpha: 0.85)),
                         ),
                       ],
                     ),
@@ -186,7 +193,8 @@ class _WelcomeHeader extends StatelessWidget {
   }
 }
 
-String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow milk' : 'Buffalo milk';
+String _milkLabel(MilkType t) =>
+    t == MilkType.cow ? 'Cow milk' : 'Buffalo milk';
 String _qtyLabel(double l) => l < 1 ? '${(l * 1000).round()} ml' : '$l L';
 
 class _UpcomingDeliveryCard extends StatelessWidget {
@@ -294,8 +302,8 @@ class _UpcomingDeliveryCard extends StatelessWidget {
     ];
   }
 
-  Widget _dayRow(
-      ThemeData theme, String label, IconData icon, List<PlannedDelivery> plan) {
+  Widget _dayRow(ThemeData theme, String label, IconData icon,
+      List<PlannedDelivery> plan) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -321,7 +329,8 @@ class _UpcomingDeliveryCard extends StatelessWidget {
     }
     if (plan.every((p) => p.skipped)) {
       return Text('No delivery (skipped)',
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error));
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.error));
     }
     return Text(
       [
@@ -373,13 +382,17 @@ class _OutstandingCard extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: (owesMoney ? theme.colorScheme.error : AppTheme.brandGreen)
+                    color: (owesMoney
+                            ? theme.colorScheme.error
+                            : AppTheme.brandGreen)
                         .withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     owesMoney ? Icons.priority_high : Icons.check,
-                    color: owesMoney ? theme.colorScheme.error : AppTheme.brandGreen,
+                    color: owesMoney
+                        ? theme.colorScheme.error
+                        : AppTheme.brandGreen,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),

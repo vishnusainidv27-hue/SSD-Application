@@ -87,10 +87,10 @@ class _BillViewScreenState extends State<BillViewScreen> {
             builder: (context, billSnap) {
               if (deliverySnap.hasError || billSnap.hasError) {
                 return const EmptyState(
-              icon: Icons.error_outline,
-              message: 'Could not load your bill. Check your '
-                        'connection and try again.',
-            );
+                  icon: Icons.error_outline,
+                  message: 'Could not load your bill. Check your '
+                      'connection and try again.',
+                );
               }
               if (!deliverySnap.hasData || !billSnap.hasData) {
                 return const Center(child: CircularProgressIndicator());
@@ -103,8 +103,8 @@ class _BillViewScreenState extends State<BillViewScreen> {
                       !d.date.isAfter(_monthEnd))
                     d,
               ]..sort((a, b) => a.date.compareTo(b.date));
-              final totalLitres = delivered.fold<double>(
-                  0, (sum, d) => sum + d.quantityLitres);
+              final totalLitres =
+                  delivered.fold<double>(0, (sum, d) => sum + d.quantityLitres);
               final totalAmount =
                   delivered.fold<double>(0, (sum, d) => sum + d.amount);
               final bill = _billFor(billSnap.data!);
@@ -121,8 +121,8 @@ class _BillViewScreenState extends State<BillViewScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _summaryRow(
-                              'Total delivered', '${totalLitres.toStringAsFixed(2)} L'),
+                          _summaryRow('Total delivered',
+                              '${totalLitres.toStringAsFixed(2)} L'),
                           _summaryRow('This month\'s amount',
                               '₹${_amountFormat.format(totalAmount)}'),
                           if (bill != null) ...[
@@ -152,18 +152,22 @@ class _BillViewScreenState extends State<BillViewScreen> {
                     ),
                   ),
                   if (bill != null) ...[
-                    const SectionHeader('Payment history', icon: Icons.receipt_long_outlined),
+                    const SectionHeader('Payment history',
+                        icon: Icons.receipt_long_outlined),
                     StreamBuilder<List<PaymentModel>>(
-                      stream: widget.firestoreService.watchPayments(widget.customerId),
+                      stream: widget.firestoreService
+                          .watchPayments(widget.customerId),
                       builder: (context, paySnap) {
                         final payments = [
-                          for (final p in paySnap.data ?? const <PaymentModel>[])
+                          for (final p
+                              in paySnap.data ?? const <PaymentModel>[])
                             if (p.billId == bill.id) p,
                         ];
                         if (payments.isEmpty) {
                           return const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Text('No payments recorded for this bill yet.'),
+                            child:
+                                Text('No payments recorded for this bill yet.'),
                           );
                         }
                         return Column(
@@ -172,8 +176,9 @@ class _BillViewScreenState extends State<BillViewScreen> {
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: const Icon(Icons.receipt_outlined),
-                                title: Text('₹${_amountFormat.format(p.amount)} '
-                                    '· ${_modeLabel(p.mode)}'),
+                                title:
+                                    Text('₹${_amountFormat.format(p.amount)} '
+                                        '· ${_modeLabel(p.mode)}'),
                                 subtitle: Text(_dayFormat.format(p.date)),
                               ),
                           ],
@@ -181,7 +186,8 @@ class _BillViewScreenState extends State<BillViewScreen> {
                       },
                     ),
                   ],
-                  const SectionHeader('Day-wise breakup', icon: Icons.calendar_month_outlined),
+                  const SectionHeader('Day-wise breakup',
+                      icon: Icons.calendar_month_outlined),
                   if (delivered.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
