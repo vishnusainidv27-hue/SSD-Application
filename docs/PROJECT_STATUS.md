@@ -1160,7 +1160,15 @@ every day's milk. They also said **do not delete anything**.
 - Contains the two features below: request periods and Admin request history.
 - **Order:** Delivery and Admin go live first. The Customer App follows only
   once every driver and Admin phone runs +8 (see RELEASE ORDER below).
-- Play Console progress is recorded here as it happens.
+- **Submitted for Google review, 31 Dec 2026:** Delivery +8 and Admin +8
+  (Production, 100%). They publish on their own once approved (managed
+  publishing is off).
+- **Customer +8:** the user asked to publish it now as well, ahead of the order
+  above. Signed bundle built, release draft opened, not submitted yet. Until
+  every driver and Admin phone runs +8, do not approve a skip "Until I change
+  it": older builds count it as one day.
+- Git: nothing of this is pushed. This PC's GitHub login has no write access to
+  the repository (403).
 
 ## BUILT, tested on the phone with test data, released as 1.0.0+8 — Admin request history (31 Dec 2026)
 
