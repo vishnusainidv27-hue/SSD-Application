@@ -1153,7 +1153,16 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
-## BUILT, tested on the phone with test data, user's own check pending — Admin request history (31 Dec 2026)
+## Release status, 31 Dec 2026 (version 1.0.0+8 of all three apps)
+
+- The user asked to test everything on the phone and publish. All phone checks
+  passed on the TEST apps (local emulator), "Approve instead" included.
+- Contains the two features below: request periods and Admin request history.
+- **Order:** Delivery and Admin go live first. The Customer App follows only
+  once every driver and Admin phone runs +8 (see RELEASE ORDER below).
+- Play Console progress is recorded here as it happens.
+
+## BUILT, tested on the phone with test data, released as 1.0.0+8 — Admin request history (31 Dec 2026)
 
 Same branch, `feature/customer-request-periods` (not merged). Client request:
 see the approved requests of a day, so they can be modified if needed.
@@ -1181,7 +1190,7 @@ see the approved requests of a day, so they can be modified if needed.
 - **Release order** (below) applies here too: older Delivery and Customer
   builds ignore `endDate`, so they would keep applying a change Admin stopped.
 
-## BUILT, tested on the phone with test data, user's own check pending — requests for one day, several days or until changed (31 Dec 2026)
+## BUILT, tested on the phone with test data, released as 1.0.0+8 — requests for one day, several days or until changed (31 Dec 2026)
 
 Branch `feature/customer-request-periods` (not merged). Client request:
 customers could change quantity only for one day or permanently, not for a
