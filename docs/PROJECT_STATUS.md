@@ -1153,6 +1153,25 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## AdMob after the Play launch (31 Dec 2026): store links done, verification pending
+
+All three Play listings are public (checked 31 Dec 2026).
+
+- **Store links:** all three AdMob apps are linked to their Play listings.
+  Admin was the one still missing; linked today.
+- **`app-ads.txt` deployed** to <https://ssd-farm.web.app/app-ads.txt>. It was
+  committed earlier but never deployed, so AdMob's crawler got a 404 and could
+  not verify the apps. Only that file was new in the hosting deploy.
+- **Checked, no change needed:** App IDs and banner unit IDs match the code, the
+  EU consent message is published for the 3 apps, Policy center has no issues,
+  and each Play listing shows "Contains ads" and the ssd-farm.web.app website.
+- **Open:** AdMob still shows "Requires review / limited ad serving" for all
+  three, from its crawl before the deploy. Once it re-crawls, each app should
+  verify; if not, AdMob → Apps → "Verify app" → "Check for updates". Real ads
+  stay limited until the status is "Ready".
+- **Open, user's decision:** no US state privacy message exists in AdMob
+  (matters only for users in the US). iOS still uses test IDs.
+
 ## Release status, 31 Dec 2026 (version 1.0.0+8 of all three apps)
 
 - The user asked to test everything on the phone and publish. All phone checks
@@ -1881,8 +1900,7 @@ What was built:
 Left open:
 - AdMob payments: nothing to do. The account already has a working AdSense
   (India) payments profile (last payout Jan 2024), and it covers all apps.
-  Still user-only: AdMob "Add store" for each app once the Play listings are
-  live (until then, limited ad serving).
+  ~~AdMob "Add store" for each app~~: done for all 3 (31 Dec 2026).
 - ~~EU "Privacy options" entry~~: done. `AdPrivacyOptionsButton` (shared/ssd_ads)
   sits before logout in each home app bar (Customer home, Delivery list,
   Admin home; none of these are imported by Admin Web). It renders only where

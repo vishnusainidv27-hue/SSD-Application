@@ -92,10 +92,12 @@ keyPassword=YOUR_PASSWORD
 > | SSD Farm Delivery | `ca-app-pub-8836193211558393~1227527466` | `ca-app-pub-8836193211558393/5483513428` |
 > | SSD Farm Admin | `ca-app-pub-8836193211558393~4212783456` | `ca-app-pub-8836193211558393/6756679603` |
 >
-> **Still yours**: AdMob → Payments (payment and tax details); and after the Play
-> listings are live, AdMob → each app → App settings → **Add store** (until then
-> AdMob shows "Requires review / limited ad serving"). The AdMob account also
-> shows existing policy issues from your other apps. Check its Policy center.
+> **Store links and `app-ads.txt`** (31 Dec 2026): all three apps are linked to
+> their Play listings, and `firebase/hosting/app-ads.txt` is live at
+> <https://ssd-farm.web.app/app-ads.txt>. Keep that file, and keep
+> ssd-farm.web.app as the website on each Play listing: AdMob uses both to verify
+> the apps. Until verified, AdMob shows "Requires review / limited ad serving";
+> re-check with AdMob → Apps → **Verify app** → **Check for updates**.
 
 The steps below are for reference only (re-creating this on another account):
 
