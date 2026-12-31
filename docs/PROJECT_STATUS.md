@@ -1163,8 +1163,8 @@ every day's milk. They also said **do not delete anything**.
 - **Submitted for Google review, 31 Dec 2026:** Delivery +8 and Admin +8
   (Production, 100%). They publish on their own once approved (managed
   publishing is off).
-- **Customer +8:** the user asked to publish it now as well, ahead of the order
-  above. Signed bundle built, release draft opened, not submitted yet. Until
+- **Customer +8: also submitted, 31 Dec 2026** (Production, 100%). The user
+  chose not to wait for the other two, so the order above was not kept. Until
   every driver and Admin phone runs +8, do not approve a skip "Until I change
   it": older builds count it as one day.
 - Git: pushed to feature, develop and main. A 403 on push means the wrong GitHub
