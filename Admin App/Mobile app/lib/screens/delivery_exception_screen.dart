@@ -67,10 +67,21 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
   // table_calendar hands out UTC dates; keep everything as local calendar dates.
   DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  /// The changes that concern [day]: dated that day, or an open-ended one
+  /// that began earlier and is still running then.
   List<DeliveryExceptionModel> _forDay(DateTime day) => [
         for (final e in _all)
-          if (e.date == _day(day)) e,
+          if (e.date == _day(day) || _isRunning(e, _day(day))) e,
       ];
+
+  /// An approved open-ended change that began before [day] and hasn't been
+  /// replaced by a newer one.
+  bool _isRunning(DeliveryExceptionModel e, DateTime day) =>
+      e.date.isBefore(day) &&
+      e.appliesFrom == ExceptionScope.onward &&
+      e.status == ExceptionStatus.approved &&
+      !e.isResume &&
+      !isReplacedBy(e, _all, day);
 
   Future<void> _save(List<DeliveryExceptionModel> exceptions, String what) async {
     setState(() {
@@ -172,7 +183,9 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
     // "this is what will happen."
     final inEffect = [
       for (final e in items)
-        if (e.status == ExceptionStatus.approved) e,
+        if (e.status == ExceptionStatus.approved &&
+            !isReplacedBy(e, _all, _day(day)))
+          e,
     ];
     final Color color;
     if (inEffect.any((e) => e.type == ExceptionType.skip)) {
@@ -219,14 +232,7 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
           _all = snapshot.data ?? const [];
           final upcoming = [
             for (final e in _all)
-              // An open-ended change that began earlier is still running,
-              // unless a newer one replaced it.
-              if (!e.date.isBefore(_today) ||
-                  (e.appliesFrom == ExceptionScope.onward &&
-                      e.status == ExceptionStatus.approved &&
-                      !e.isResume &&
-                      !isReplacedBy(e, _all, _today)))
-                e,
+              if (!e.date.isBefore(_today) || _isRunning(e, _today)) e,
           ];
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),

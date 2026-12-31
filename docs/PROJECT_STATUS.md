@@ -1153,7 +1153,7 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
-## BUILT, phone test pending — requests for one day, several days or until changed (31 Dec 2026)
+## BUILT, tested on the phone with test data, user's own check pending — requests for one day, several days or until changed (31 Dec 2026)
 
 Branch `feature/customer-request-periods` (not merged). Client request:
 customers could change quantity only for one day or permanently, not for a
@@ -1187,8 +1187,20 @@ for today to be allowed.
   **before** the Customer App goes out. Older builds read an open-ended skip as
   a one-day skip (milk would go out from the second day), and an older Admin
   cannot display a "start milk again" request for all milk.
-- **Open:** phone test; version bumps and release; the Admin calendar itself
-  still creates only day-by-day changes.
+- **Phone test (31 Dec, all three TEST apps on the Redmi against the local
+  emulator, live data untouched; driven by Claude Code over USB):** range
+  quantity, skip today → driver's "No milk today", today refused once marked,
+  edit, cancel, open-ended skip + Start milk again, Admin removing a skip, and
+  the planned quantity of 12 January days all correct. Fixed from it: calendar
+  dots now cover every day an open-ended change runs (only its first day was
+  marked), and the "already done" hint.
+- **SSD Admin TEST app added:** `--android-project-arg ssdTest=true` now works
+  for Admin too (`com.ssdfarm.admin.test`; needs a gitignored
+  `src/debug/google-services.json` with that package, copied from the
+  `com.ssdfarm.admin` client).
+- **Open:** the user's own check; version bumps and release; the Admin
+  calendar itself still creates only day-by-day changes. Cosmetic, existing in
+  all apps: the tick on a selected chip is dark on navy, almost invisible.
 
 ## What's DONE — delivered with a different quantity at the door (25-26 Dec 2026, phone-tested; 1.0.0+7 submitted to Play)
 

@@ -24,7 +24,7 @@ String describeRequest(DeliveryExceptionModel e) {
 
 /// When a request applies, for one entry of [groupRequests]: a day
 /// ("Tue, 05-Jan-2027"), a range with its number of days, or "From … until
-/// changed".
+/// changed" (just "From …" for starting milk again).
 String requestDates(List<DeliveryExceptionModel> group) {
   final first = group.first;
   if (group.length > 1) {
@@ -32,7 +32,8 @@ String requestDates(List<DeliveryExceptionModel> group) {
         '${_full.format(group.last.date)} (${group.length} days)';
   }
   if (first.appliesFrom == ExceptionScope.onward) {
-    return 'From ${_full.format(first.date)} until changed';
+    return 'From ${_full.format(first.date)}'
+        '${first.isResume ? '' : ' until changed'}';
   }
   return _full.format(first.date);
 }

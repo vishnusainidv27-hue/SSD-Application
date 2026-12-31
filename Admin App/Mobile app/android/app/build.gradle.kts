@@ -74,6 +74,7 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        manifestPlaceholders["appLabel"] = "SSD Farm Admin"
     }
 
     signingConfigs {
@@ -88,6 +89,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Test builds against the local emulators (firebase/emulator/README.md):
+            // `--android-project-arg ssdTest=true` installs as a separate
+            // "SSD Admin TEST" app next to the real one, never replacing it.
+            if (project.hasProperty("ssdTest")) {
+                applicationIdSuffix = ".test"
+                manifestPlaceholders["appLabel"] = "SSD Admin TEST"
+            }
+        }
         release {
             // Keep rules for reflection-created classes (see proguard-rules.pro).
             proguardFiles(

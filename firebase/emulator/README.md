@@ -51,6 +51,11 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 MIUI: "Install via USB" must be on in Developer options. Remove it afterwards
 with `adb uninstall com.ssdfarm.delivery.test`.
 
+The Customer App (`com.ssdfarm.customer.test`) and Admin App
+(`com.ssdfarm.admin.test`) build the same way from their own folders. Each needs
+a gitignored `android/app/src/debug/google-services.json` that includes its
+`.test` package.
+
 On the Android emulator, `SSD_EMULATOR_HOST=10.0.2.2` (this PC) works too
 (the `reelvault_api36` AVD is very slow to boot here).
 

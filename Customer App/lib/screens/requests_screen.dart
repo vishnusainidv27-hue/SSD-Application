@@ -451,8 +451,14 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     final what = {
       for (final d in marked) '${d.timeSlot.label} ${_milkLabel(d.milkType)}'
     }.join(', ');
+    final slot = _slotChoice.slot;
+    final somePending = widget.deliveries.any((d) =>
+        d.date == _today &&
+        d.status == DeliveryStatus.pending &&
+        (_milkType == null || d.milkType == _milkType) &&
+        (slot == null || d.timeSlot == slot));
     return "Today's delivery is already done ($what). Start from tomorrow"
-        '${_slotChoice == _SlotChoice.both ? ', or choose only the other slot' : ''}.';
+        '${somePending ? ', or choose only the milk that has not come yet' : ''}.';
   }
 
   void _submit() {

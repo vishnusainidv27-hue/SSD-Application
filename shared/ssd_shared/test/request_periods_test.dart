@@ -214,6 +214,8 @@ void main() {
         'Skip all milk · both slots');
     expect(requestDates(ask(5, onward: true)),
         'From Tue, 05-Jan-2027 until changed');
+    expect(requestDates(ask(5, resume: true, onward: true)),
+        'From Tue, 05-Jan-2027');
     expect(
         requestDates(ask(5, to: 7)), 'Tue 05-Jan to Thu, 07-Jan-2027 (3 days)');
   });
