@@ -8,7 +8,7 @@ import 'subscription_model.dart';
 enum ExceptionType { skip, quantityChange }
 
 /// Whether it covers just [DeliveryExceptionModel.date] or that date onward
-/// (customer requests in Phase 5; Admin-created exceptions are `single`).
+/// until changed (customer requests; Admin-created exceptions are `single`).
 enum ExceptionScope { single, onward }
 
 enum ExceptionStatus { pending, approved, rejected }
@@ -25,10 +25,9 @@ enum ExceptionStatus { pending, approved, rejected }
 /// A null [milkType] means every milk type, and a null [slot] means both
 /// delivery slots. So a skip with both null skips the whole day (the Admin
 /// calendar's "No delivery"), while a customer can skip just one line, e.g.
-/// cow in the evening. A skip is always [ExceptionScope.single] (Requirements
-/// §5.5 offers "skip this date"; the single/onward choice is for quantity
-/// changes only). If a day has both an applicable skip and a quantity change
-/// for the same line, the skip wins.
+/// cow in the evening. Both kinds can cover one day, a range (one record per
+/// day under a shared [groupId]) or a date onward. Which one applies when
+/// several cover the same day is decided in `plannedDeliveriesForDate`.
 class DeliveryExceptionModel {
   final String id;
   final String customerId;
@@ -36,7 +35,10 @@ class DeliveryExceptionModel {
   final ExceptionType type;
   final MilkType? milkType; // null = all milk types
   final DeliverySlot? slot; // null = both delivery slots
-  final double? requestedQty; // litres, quantityChange only
+  /// Litres, quantityChange only. Null on a quantityChange means "start milk
+  /// again": it ends an open-ended skip and keeps the usual quantity (see
+  /// [isResume]).
+  final double? requestedQty;
   final ExceptionScope appliesFrom;
   final ExceptionStatus status;
   final String? approvedBy;
@@ -65,9 +67,12 @@ class DeliveryExceptionModel {
     this.groupId,
   })  : date = PriceModel.dateOnly(date),
         milkType = milkType,
-        appliesFrom =
-            type == ExceptionType.skip ? ExceptionScope.single : appliesFrom,
+        appliesFrom = appliesFrom,
         id = id ?? idFor(customerId, date, milkType, type, slot);
+
+  /// A "start milk again" request, which ends an open-ended skip.
+  bool get isResume =>
+      type == ExceptionType.quantityChange && requestedQty == null;
 
   /// Deterministic id used for Admin-direct exceptions: one per customer +
   /// date + milk type + kind, so re-saving overwrites instead of duplicating.

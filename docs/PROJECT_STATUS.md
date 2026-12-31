@@ -1153,6 +1153,43 @@ every day's milk. They also said **do not delete anything**.
 - The Play Store build in review (1.0.0+3) has none of these; they ship in the
   next update (1.0.0+4) after Google approves the current release.
 
+## BUILT, phone test pending — requests for one day, several days or until changed (31 Dec 2026)
+
+Branch `feature/customer-request-periods` (not merged). Client request:
+customers could change quantity only for one day or permanently, not for a
+fixed number of days; the user then asked for every option for skips too, and
+for today to be allowed.
+- **Customer App, Change / skip delivery:** "For how long" (One day / Several
+  days up to 31 / Until I change it) for both Skip and Change quantity, and
+  Today / Tomorrow / Other date. Today is refused once that milk is marked.
+  An approved open-ended skip has a **Start milk again** button.
+- **Overlap rule changed (user decision): the newest approved request wins**,
+  by `createdAt`, replacing "latest start date wins". Skips are protected (see
+  REQUIREMENTS §5.5 item 7 and `plannedDeliveriesForDate`): an open-ended
+  quantity change never cancels a booked day/range skip.
+  Side effect: it does replace a one-day *quantity* change booked earlier for
+  a later date.
+- **Shared:** a skip may now be `onward`; "start milk again" is an onward
+  `quantityChange` with no `requestedQty` (`isResume`); `isReplacedBy`,
+  `markedDeliveries`; `utils/request_text.dart` (`describeRequest`,
+  `requestDates`) replaces the copies in the Customer and Admin screens.
+  Approval notifications now say quantity or skip, and the period (a range
+  always said "skip delivery" before).
+- **Admin App:** the approval card notes a request that starts today; the
+  calendar's Upcoming changes also lists running open-ended changes, and
+  removing one updates today's list; a skipped upcoming day offers "Deliver
+  this day: set quantity".
+- No Firestore rule or index change. Existing data is unaffected in format.
+- `fake_cloud_firestore` added to the Customer App as a dev dependency.
+- **Tests:** shared 177, Customer 10, Admin 21, Delivery 12 pass; all five
+  packages analyze clean.
+- **RELEASE ORDER MATTERS:** Delivery and Admin must be updated on every phone
+  **before** the Customer App goes out. Older builds read an open-ended skip as
+  a one-day skip (milk would go out from the second day), and an older Admin
+  cannot display a "start milk again" request for all milk.
+- **Open:** phone test; version bumps and release; the Admin calendar itself
+  still creates only day-by-day changes.
+
 ## What's DONE — delivered with a different quantity at the door (25-26 Dec 2026, phone-tested; 1.0.0+7 submitted to Play)
 
 Branch `feature/driver-delivered-quantity`. The user asked for this: a

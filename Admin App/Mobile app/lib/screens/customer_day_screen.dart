@@ -674,15 +674,20 @@ class _CustomerDayScreenState extends State<CustomerDayScreen> {
           title: '${p.slot.label} · ${_milkLabel(p.milkType)}',
           subtitle: p.skipped
               ? 'No delivery planned for this line.'
+                  '${_dayChangesFor(p).isEmpty ? ' Skipped until changed: remove it under Upcoming changes on the calendar, or set a quantity for this day.' : ''}'
               : '${p.quantityLitres} L · planned',
           status: p.skipped ? 'Skipped' : 'Planned',
           statusColor: p.skipped
               ? theme.colorScheme.outline
               : theme.colorScheme.primary,
           actions: [
+            _Action(
+                p.skipped
+                    ? 'Deliver this day: set quantity…'
+                    : 'Change quantity…',
+                Icons.local_drink_outlined,
+                () => _futureChangeQuantity(p)),
             if (!p.skipped) ...[
-              _Action('Change quantity…', Icons.local_drink_outlined,
-                  () => _futureChangeQuantity(p)),
               _Action('Change milk to ${_milkLabel(_other(p.milkType))}…',
                   Icons.swap_horiz, () => _futureChangeMilk(p)),
               _Action('Skip this line', Icons.block, () => _futureSkip(p)),

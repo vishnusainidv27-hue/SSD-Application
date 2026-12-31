@@ -303,7 +303,7 @@ other grades of the *same* milk type.
 
 ## 4.7 Quantity-Change / Skip Approval Queue
 
-- Central inbox of all pending requests raised by customers from their app (change quantity for one day / change quantity permanently from a date / skip a specific day)
+- Central inbox of all pending requests raised by customers from their app (change quantity or skip, each for one day / several days / until changed; start milk again after an open-ended skip)
 
 - Admin can Approve or Reject each request, with an optional note
 
@@ -387,13 +387,13 @@ other grades of the *same* milk type.
 
 ## 5.5 Change Quantity / Skip Delivery (Upcoming Dates Only)
 
-This directly implements the requested rule that any change must ask whether it applies to one day only or from that date onward, and always requires Admin approval before taking effect.
+Any change asks how long it applies, and always requires Admin approval before taking effect. (Extended 31 Dec 2026 at the client's request: every option for both kinds of request, and today allowed.)
 
-1.  Customer selects an upcoming date (past/today's already-in-progress delivery cannot be changed) and the milk and slot (Morning, Evening or Both) the request is for. A skip can be for one milk or all milk.
+1.  Customer chooses “Skip” (no milk) or “Change quantity”, and the milk and slot (Morning, Evening or Both) it is for. A skip can be for one milk or all milk.
 
-2.  Customer chooses: “Skip delivery on this date” or “Change quantity”.
+2.  The app asks “For how long”: **One day**, **Several days** (first and last day, up to 31 days) or **Until I change it**. All three work for both kinds.
 
-3.  If changing quantity, the app asks: “Apply for this date only” or “Apply from this date onward (until changed again)”.
+3.  Customer picks the (first) day: Today, Tomorrow or another date. Today is refused if that milk is already marked delivered or not delivered.
 
 4.  Customer enters/selects the new quantity (500 ml / 1 L / 1.5 L / 2 L / custom) and submits.
 
@@ -401,7 +401,10 @@ This directly implements the requested rule that any change must ask whether it 
 
 6.  Once Admin approves, the delivery plan updates automatically and the customer is notified; if rejected, the customer is notified with the Admin's note and the original plan continues.
 
-7.  A skip can cover several days in a row: the customer picks the first day and, optionally, the last day (up to 31 days). It is sent as one request (one record per day under a shared group id) and Admin approves or rejects the whole range at once, with one notification. A skip can be for one milk or both (Cow / Buffalo / Both, when the customer takes more than one) and for Morning, Evening or Both (default Both).
+7.  A several-day request is sent as one request (one record per day under a shared group id); Admin approves or rejects the whole range at once, with one notification. After the last day the usual quantity comes back by itself.
+
+    - **Overlaps: the newest approved request wins** (user decision, 31 Dec 2026), e.g. “1 L until I change it” from the 8th replaces the rest of an older 5th–14th change. A skip is only undone on purpose: by a newer one-day/range quantity on that date, or, for an open-ended skip, by a newer “until I change it” quantity starting on or after its first day. An open-ended quantity change never cancels a booked one-day/range skip.
+    - An approved open-ended skip shows **Start milk again**: the customer picks the first day, Admin approves, and the earlier quantity comes back. Admin can also remove it under Upcoming changes on the customer's calendar.
 
 8.  While a request is still pending, the customer can **Edit** it (withdraw and send again) or **Cancel** it (it is removed; an unanswered request never affected a delivery). Once Admin has answered, it can no longer be edited or cancelled and stays in the history.
 

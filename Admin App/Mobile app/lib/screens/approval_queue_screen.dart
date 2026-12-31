@@ -22,20 +22,6 @@ class ApprovalQueueScreen extends StatefulWidget {
 
 final DateFormat _dateFormat = DateFormat('EEE, dd-MMM-yyyy');
 
-String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
-String _qtyLabel(double l) => l < 1 ? '${(l * 1000).round()} ml' : '$l L';
-
-String _describe(DeliveryExceptionModel e) {
-  final scope =
-      e.appliesFrom == ExceptionScope.onward ? ' (from this date onward)' : '';
-  final slot = e.slot == null ? 'both slots' : e.slot!.label;
-  if (e.type == ExceptionType.skip) {
-    final milk = e.milkType == null ? 'all milk' : _milkLabel(e.milkType!);
-    return 'Skip $milk · $slot';
-  }
-  return '${_milkLabel(e.milkType!)} · $slot: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
-}
-
 class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
   late final Stream<List<DeliveryExceptionModel>> _pending =
       widget.firestoreService.watchPendingRequests();
@@ -52,7 +38,7 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
     return customer;
   }
 
-  /// Answers one request, or every day of a multi-day skip at once.
+  /// Answers one request, or every day of a multi-day request at once.
   Future<void> _respond(
       List<DeliveryExceptionModel> group, bool approve) async {
     final request = group.first;
@@ -260,13 +246,21 @@ class _ApprovalQueueScreenState extends State<ApprovalQueueScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(group.length == 1
-                            ? _dateFormat.format(request.date)
-                            : '${DateFormat('EEE dd-MMM').format(request.date)} to '
-                                '${_dateFormat.format(group.last.date)} '
-                                '(${group.length} days)'),
+                        Text(requestDates(group)),
                         const SizedBox(height: 4),
-                        Text(_describe(request)),
+                        Text(describeRequest(request)),
+                        if (DateUtils.isSameDay(
+                            request.date, DateTime.now())) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Starts today. Answer before the milk goes out: '
+                            'a delivery already marked is not changed.',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         _decisionButtons(() => _respond(group, false),
                             () => _respond(group, true)),

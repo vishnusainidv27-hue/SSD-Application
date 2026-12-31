@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
-/// Customer's "Skip a day" / "Change quantity" request flow, plus the status
-/// and history of everything they've asked for so far (Requirements §5.5).
-/// A request always needs Admin's approval before it takes effect — the old
-/// plan stays in force until then (see [plannedDeliveriesForDate]).
+/// Customer's skip / change-quantity request flow, plus the status and history
+/// of everything they've asked for so far (Requirements §5.5). Either kind can
+/// be for one day, several days in a row, or until the customer changes it,
+/// from today on. A request always needs Admin's approval before it takes
+/// effect: the old plan stays in force until then (see
+/// [plannedDeliveriesForDate]).
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({
     super.key,
@@ -41,25 +43,6 @@ Color _statusColor(BuildContext context, ExceptionStatus s) {
   };
 }
 
-String _describe(DeliveryExceptionModel e) {
-  final scope =
-      e.appliesFrom == ExceptionScope.onward ? ' (from this date onward)' : '';
-  final slot = e.slot == null ? 'both slots' : e.slot!.label;
-  if (e.type == ExceptionType.skip) {
-    final milk = e.milkType == null ? 'all milk' : _milkLabel(e.milkType!);
-    return 'Skip $milk · $slot';
-  }
-  return '${_milkLabel(e.milkType!)} · $slot: ${_qtyLabel(e.requestedQty ?? 0)}$scope';
-}
-
-/// "Tue, 16-Dec-2026" for one day, "16-Dec to 18-Dec-2026 (3 days)" for a
-/// multi-day skip.
-String _dateRange(List<DeliveryExceptionModel> group) {
-  if (group.length == 1) return _dateFormat.format(group.single.date);
-  return '${DateFormat('EEE dd-MMM').format(group.first.date)} to '
-      '${_dateFormat.format(group.last.date)} (${group.length} days)';
-}
-
 class _RequestsScreenState extends State<RequestsScreen> {
   late final Stream<List<DeliveryExceptionModel>> _requests =
       widget.firestoreService.watchExceptions(widget.customerId);
@@ -67,12 +50,19 @@ class _RequestsScreenState extends State<RequestsScreen> {
   /// New request, or (with [editing]) change a request Admin hasn't
   /// answered yet: the old one is withdrawn and the edited one sent.
   Future<void> _openForm({List<DeliveryExceptionModel>? editing}) async {
-    final subs =
-        await widget.firestoreService.getSubscriptions(widget.customerId);
+    final List<SubscriptionModel> subs;
+    final List<DeliveryModel> deliveries;
+    try {
+      subs = await widget.firestoreService.getSubscriptions(widget.customerId);
+      deliveries =
+          await widget.firestoreService.getDeliveries(widget.customerId);
+    } catch (_) {
+      _snack('Could not load your delivery plan. Check your connection.');
+      return;
+    }
     if (!mounted) return;
     if (subs.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No milk subscription on file — contact Admin.')));
+      _snack('No milk subscription on file — contact Admin.');
       return;
     }
     final requests = await showDialog<List<DeliveryExceptionModel>>(
@@ -80,6 +70,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
       builder: (_) => _RequestFormDialog(
         customerId: widget.customerId,
         milkTypes: {for (final s in subs) s.milkType}.toList(),
+        deliveries: deliveries,
         initial: editing,
       ),
     );
@@ -104,12 +95,66 @@ class _RequestsScreenState extends State<RequestsScreen> {
     }
   }
 
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Ends an open-ended skip: the customer picks the first day they want milk
+  /// again. A request like any other, so Admin approves it.
+  Future<void> _startAgain(DeliveryExceptionModel skip) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final first = skip.date.isAfter(today) ? skip.date : today;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: first.isAfter(tomorrow) ? first : tomorrow,
+      firstDate: first,
+      lastDate: DateTime(first.year + 1, first.month, first.day),
+      helpText: 'First day you want milk again',
+    );
+    if (picked == null || !mounted) return;
+    try {
+      await widget.firestoreService.submitRequests([
+        DeliveryExceptionModel(
+          customerId: widget.customerId,
+          date: picked,
+          type: ExceptionType.quantityChange,
+          milkType: skip.milkType,
+          slot: skip.slot,
+          appliesFrom: ExceptionScope.onward,
+          status: ExceptionStatus.pending,
+        ),
+      ]);
+      _snack('Request sent — waiting for Admin approval.');
+    } catch (_) {
+      _snack('Could not send your request. Check your connection.');
+    }
+  }
+
+  /// An approved open-ended skip that nothing has ended yet, and that the
+  /// customer hasn't already asked to end.
+  bool _canStartAgain(
+          DeliveryExceptionModel e, List<DeliveryExceptionModel> all) =>
+      e.type == ExceptionType.skip &&
+      e.appliesFrom == ExceptionScope.onward &&
+      e.status == ExceptionStatus.approved &&
+      !all.any((o) =>
+          o.isResume &&
+          o.status == ExceptionStatus.pending &&
+          o.milkType == e.milkType &&
+          o.slot == e.slot) &&
+      !isReplacedBy(e, all, DateTime(9999));
+
   Future<void> _cancel(List<DeliveryExceptionModel> group) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Cancel this request?'),
-        content: Text('${_dateRange(group)}\n${_describe(group.first)}'),
+        content:
+            Text('${requestDates(group)}\n${describeRequest(group.first)}'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -161,7 +206,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
           if (requests.isEmpty) {
             return const EmptyState(
               icon: Icons.edit_calendar_outlined,
-              message: 'No requests yet. Tap "New request" to skip a day or '
+              message: 'No requests yet. Tap "New request" to skip milk or '
                   'change your quantity.',
             );
           }
@@ -184,13 +229,32 @@ class _RequestsScreenState extends State<RequestsScreen> {
                     color: color,
                   ),
                 ),
-                title: Text(_dateRange(group)),
+                title: Text(requestDates(group)),
                 subtitle: Text(
-                  '${_describe(e)}\n${_statusLabel(e.status)}'
+                  '${describeRequest(e)}\n${_statusLabel(e.status)}'
                   '${e.status == ExceptionStatus.rejected && e.note != null && e.note!.isNotEmpty ? ' — ${e.note}' : ''}',
                 ),
                 isThreeLine: true,
               );
+              if (_canStartAgain(e, snapshot.data!)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(72, 0, 12, 8),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _startAgain(e),
+                          icon: const Icon(Icons.play_arrow, size: 18),
+                          label: const Text('Start milk again'),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
               if (!pending) return tile;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,11 +271,12 @@ class _RequestsScreenState extends State<RequestsScreen> {
                           icon: const Icon(Icons.close, size: 18),
                           label: const Text('Cancel request'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => _openForm(editing: group),
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Edit'),
-                        ),
+                        if (!e.isResume)
+                          OutlinedButton.icon(
+                            onPressed: () => _openForm(editing: group),
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Edit'),
+                          ),
                       ],
                     ),
                   ),
@@ -227,12 +292,29 @@ class _RequestsScreenState extends State<RequestsScreen> {
 
 enum _RequestKind { skip, changeQuantity }
 
+/// How long a request lasts.
+enum _Period {
+  oneDay('One day'),
+  range('Several days'),
+  onward('Until I change it');
+
+  const _Period(this.label);
+  final String label;
+}
+
 class _RequestFormDialog extends StatefulWidget {
   const _RequestFormDialog(
-      {required this.customerId, required this.milkTypes, this.initial});
+      {required this.customerId,
+      required this.milkTypes,
+      required this.deliveries,
+      this.initial});
 
   final String customerId;
   final List<MilkType> milkTypes;
+
+  /// The customer's delivery entries: milk already marked today can't be
+  /// changed any more.
+  final List<DeliveryModel> deliveries;
 
   /// The unanswered request(s) being edited; null for a new request.
   final List<DeliveryExceptionModel>? initial;
@@ -257,14 +339,24 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
   final _formKey = GlobalKey<FormState>();
   final _customController = TextEditingController();
 
+  final DateTime _today = DateUtils.dateOnly(DateTime.now());
+  late final DateTime _tomorrow =
+      DateTime(_today.year, _today.month, _today.day + 1);
+
+  _RequestKind _kind = _RequestKind.skip;
+  _Period _period = _Period.oneDay;
+
+  /// The day, or the first day of a longer request.
   DateTime? _date;
 
-  /// Last day of a multi-day skip; null = just [_date].
+  /// Last day, for [_Period.range].
   DateTime? _toDate;
-  _RequestKind _kind = _RequestKind.skip;
 
-  /// The longest skip one request can cover.
-  static const int _maxSkipDays = 31;
+  /// The longest range one request can cover.
+  static const int _maxDays = 31;
+
+  /// Set once the customer tries to send, so errors don't show before that.
+  bool _tried = false;
 
   @override
   void initState() {
@@ -272,17 +364,18 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     final initial = widget.initial;
     if (initial == null || initial.isEmpty) return;
     final first = initial.first;
-    _date = first.date;
-    if (initial.length > 1) _toDate = initial.last.date;
+    if (!first.date.isBefore(_today)) _date = first.date;
+    if (initial.length > 1) {
+      _period = _Period.range;
+      if (_date != null) _toDate = initial.last.date;
+    } else if (first.appliesFrom == ExceptionScope.onward) {
+      _period = _Period.onward;
+    }
     _milkType = first.milkType;
     _slotChoice = _SlotChoice.values.firstWhere((c) => c.slot == first.slot,
         orElse: () => _SlotChoice.both);
     if (first.type == ExceptionType.quantityChange) {
       _kind = _RequestKind.changeQuantity;
-      _milkType = first.milkType;
-      _slotChoice = _SlotChoice.values.firstWhere((c) => c.slot == first.slot,
-          orElse: () => _SlotChoice.both);
-      _scope = first.appliesFrom;
       final q = first.requestedQty ?? 1.0;
       if (_presets.contains(q)) {
         _quantityChoice = q;
@@ -298,7 +391,6 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
 
   /// Morning, evening or both slots. Both is stored as a null slot.
   _SlotChoice _slotChoice = _SlotChoice.both;
-  ExceptionScope _scope = ExceptionScope.single;
   double _quantityChoice = 1.0;
 
   @override
@@ -307,86 +399,172 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
-    final tomorrow =
-        DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 1));
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date ?? tomorrow,
-      firstDate: tomorrow,
-      lastDate: tomorrow.add(const Duration(days: 365)),
-    );
-    if (picked != null) {
-      setState(() {
-        _date = picked;
-        if (_toDate != null &&
-            (!_toDate!.isAfter(picked) ||
-                _toDate!.difference(picked).inDays >= _maxSkipDays)) {
+  static int _daysBetween(DateTime a, DateTime b) =>
+      DateTime.utc(b.year, b.month, b.day)
+          .difference(DateTime.utc(a.year, a.month, a.day))
+          .inDays;
+
+  void _setDate(DateTime date) => setState(() {
+        _date = DateUtils.dateOnly(date);
+        final to = _toDate;
+        if (to != null &&
+            (!to.isAfter(_date!) || _daysBetween(_date!, to) >= _maxDays)) {
           _toDate = null;
         }
       });
-    }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? _tomorrow,
+      firstDate: _today,
+      lastDate: DateTime(_today.year + 1, _today.month, _today.day),
+    );
+    if (picked != null && mounted) _setDate(picked);
   }
 
   Future<void> _pickToDate() async {
     final from = _date;
     if (from == null) return;
+    final next = DateTime(from.year, from.month, from.day + 1);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _toDate ?? from.add(const Duration(days: 1)),
-      firstDate: from,
-      lastDate: from.add(const Duration(days: _maxSkipDays - 1)),
-      helpText: 'Skip until (last day)',
+      initialDate: _toDate ?? next,
+      firstDate: next,
+      lastDate: DateTime(from.year, from.month, from.day + _maxDays - 1),
+      helpText: 'Last day',
     );
-    if (picked != null) {
-      setState(() => _toDate = picked.isAfter(from) ? picked : null);
+    if (picked != null && mounted) setState(() => _toDate = picked);
+  }
+
+  /// What still has to be fixed about the dates, or null.
+  String? get _dateError {
+    final date = _date;
+    if (date == null) return 'Choose a day to continue.';
+    if (_period == _Period.range && _toDate == null) {
+      return 'Choose the last day.';
     }
+    if (date != _today) return null;
+    final marked = markedDeliveries(widget.deliveries,
+        day: _today, milkType: _milkType, slot: _slotChoice.slot);
+    if (marked.isEmpty) return null;
+    final what = {
+      for (final d in marked) '${d.timeSlot.label} ${_milkLabel(d.milkType)}'
+    }.join(', ');
+    return "Today's delivery is already done ($what). Start from tomorrow"
+        '${_slotChoice == _SlotChoice.both ? ', or choose only the other slot' : ''}.';
   }
 
   void _submit() {
-    if (_date == null) {
-      setState(() {}); // trigger the "pick a date" validator text below
-      return;
-    }
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _tried = true);
+    final valid = _formKey.currentState?.validate() ?? false;
+    if (!valid || _dateError != null) return;
 
-    if (_kind == _RequestKind.changeQuantity && _milkType == null) {
-      setState(() {}); // shows the "choose a milk type" validator
-      return;
-    }
-    final slot = _slotChoice.slot;
-    if (_kind == _RequestKind.skip) {
-      // One request per day, for the milk and slot chosen (null = all).
-      final from = DateUtils.dateOnly(_date!);
-      final days = _toDate == null
-          ? 1
-          : DateUtils.dateOnly(_toDate!).difference(from).inDays + 1;
-      Navigator.of(context).pop([
-        for (var i = 0; i < days; i++)
-          DeliveryExceptionModel(
-            customerId: widget.customerId,
-            date: DateTime(from.year, from.month, from.day + i),
-            type: ExceptionType.skip,
-            milkType: _milkType,
-            slot: slot,
-            status: ExceptionStatus.pending,
+    final from = _date!;
+    final change = _kind == _RequestKind.changeQuantity;
+    final days =
+        _period == _Period.range ? _daysBetween(from, _toDate!) + 1 : 1;
+    // One record per day of a range, sent and answered together.
+    Navigator.of(context).pop([
+      for (var i = 0; i < days; i++)
+        DeliveryExceptionModel(
+          customerId: widget.customerId,
+          date: DateTime(from.year, from.month, from.day + i),
+          type: change ? ExceptionType.quantityChange : ExceptionType.skip,
+          milkType: _milkType,
+          slot: _slotChoice.slot,
+          requestedQty: !change
+              ? null
+              : _quantityChoice == _custom
+                  ? double.parse(_customController.text.trim())
+                  : _quantityChoice,
+          appliesFrom: _period == _Period.onward
+              ? ExceptionScope.onward
+              : ExceptionScope.single,
+          status: ExceptionStatus.pending,
+        ),
+    ]);
+  }
+
+  /// One line saying what will happen, under the dates.
+  String get _periodHint {
+    final skip = _kind == _RequestKind.skip;
+    return switch (_period) {
+      _Period.oneDay =>
+        skip ? 'No milk on this day only.' : 'New quantity on this day only.',
+      _Period.range => _date == null || _toDate == null
+          ? 'Up to $_maxDays days in a row.'
+          : '${_daysBetween(_date!, _toDate!) + 1} days. After that, your '
+              'usual delivery comes back by itself.',
+      _Period.onward => skip
+          ? 'No milk from this day until you ask to start again.'
+          : 'From this day until you change it again.',
+    };
+  }
+
+  List<Widget> _periodFields(ThemeData theme) {
+    final other = _date != null && _date != _today && _date != _tomorrow;
+    final error = _dateError;
+    // The "already done" message shows at once; "choose a day" only after
+    // trying to send.
+    final showError = error != null &&
+        (_tried ||
+            (_date != null && !(_period == _Period.range && _toDate == null)));
+    return [
+      DropdownButtonFormField<_Period>(
+        isExpanded: true,
+        initialValue: _period,
+        decoration: const InputDecoration(
+          labelText: 'For how long',
+          border: OutlineInputBorder(),
+        ),
+        items: [
+          for (final p in _Period.values)
+            DropdownMenuItem(value: p, child: Text(p.label)),
+        ],
+        onChanged: (p) => setState(() => _period = p ?? _period),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Text(_period == _Period.oneDay ? 'Day' : 'First day',
+          style: theme.textTheme.labelLarge),
+      Wrap(
+        spacing: AppSpacing.sm,
+        children: [
+          ChoiceChip(
+            label: const Text('Today'),
+            selected: _date == _today,
+            onSelected: (_) => _setDate(_today),
           ),
-      ]);
-      return;
-    }
-    final request = DeliveryExceptionModel(
-      customerId: widget.customerId,
-      date: _date!,
-      type: ExceptionType.quantityChange,
-      milkType: _milkType,
-      slot: slot,
-      requestedQty: _quantityChoice == _custom
-          ? double.parse(_customController.text.trim())
-          : _quantityChoice,
-      appliesFrom: _scope,
-      status: ExceptionStatus.pending,
-    );
-    Navigator.of(context).pop([request]);
+          ChoiceChip(
+            label: const Text('Tomorrow'),
+            selected: _date == _tomorrow,
+            onSelected: (_) => _setDate(_tomorrow),
+          ),
+          ChoiceChip(
+            label: Text(other ? _dateFormat.format(_date!) : 'Other date…'),
+            selected: other,
+            onSelected: (_) => _pickDate(),
+          ),
+        ],
+      ),
+      if (_period == _Period.range) ...[
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton.icon(
+          onPressed: _date == null ? null : _pickToDate,
+          icon: const Icon(Icons.date_range),
+          label: Text(_toDate == null
+              ? 'Pick the last day'
+              : 'Until ${_dateFormat.format(_toDate!)}'),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        showError ? error : _periodHint,
+        style: theme.textTheme.bodySmall
+            ?.copyWith(color: showError ? theme.colorScheme.error : null),
+      ),
+      const SizedBox(height: AppSpacing.md),
+    ];
   }
 
   @override
@@ -400,50 +578,6 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              OutlinedButton.icon(
-                onPressed: _pickDate,
-                icon: const Icon(Icons.event),
-                label: Text(_date == null
-                    ? (_kind == _RequestKind.skip
-                        ? 'Skip from (first day)'
-                        : 'Pick an upcoming date')
-                    : _dateFormat.format(_date!)),
-              ),
-              if (_kind == _RequestKind.skip && _date != null) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _pickToDate,
-                  icon: const Icon(Icons.date_range),
-                  label: Text(_toDate == null
-                      ? 'Skip more days? Pick the last day'
-                      : 'Until ${_dateFormat.format(_toDate!)}'),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _toDate == null
-                      ? 'Skips this one day.'
-                      : 'Skips ${_toDate!.difference(_date!).inDays + 1} days '
-                          'in a row.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (_toDate != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => setState(() => _toDate = null),
-                      child: const Text('Just one day'),
-                    ),
-                  ),
-              ],
-              if (_date == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text('Choose a date to continue.',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontSize: 12)),
-                ),
-              const SizedBox(height: 16),
               SegmentedButton<_RequestKind>(
                 segments: const [
                   ButtonSegment(
@@ -459,12 +593,14 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                 onSelectionChanged: (s) => setState(() => _kind = s.first),
               ),
               const SizedBox(height: 16),
+              ..._periodFields(Theme.of(context)),
               if (_kind == _RequestKind.changeQuantity ||
                   widget.milkTypes.length > 1) ...[
                 DropdownButtonFormField<MilkType?>(
                   // Rebuilt when the kind changes: the "both" option is
                   // for a skip only.
                   key: ValueKey(_kind),
+                  isExpanded: true,
                   initialValue: _milkType,
                   decoration: const InputDecoration(
                     labelText: 'Milk',
@@ -505,6 +641,7 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
               if (_kind == _RequestKind.changeQuantity) ...[
                 const SizedBox(height: 16),
                 DropdownButtonFormField<double>(
+                  isExpanded: true,
                   initialValue: _quantityChoice,
                   decoration: const InputDecoration(
                     labelText: 'New quantity',
@@ -539,30 +676,6 @@ class _RequestFormDialogState extends State<_RequestFormDialog> {
                     },
                   ),
                 ],
-                const SizedBox(height: 16),
-                Text('Apply this change:',
-                    style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 8),
-                SegmentedButton<ExceptionScope>(
-                  segments: const [
-                    ButtonSegment(
-                        value: ExceptionScope.single,
-                        label: Text('This date only')),
-                    ButtonSegment(
-                        value: ExceptionScope.onward,
-                        label: Text('From this date onward')),
-                  ],
-                  selected: {_scope},
-                  onSelectionChanged: (s) => setState(() => _scope = s.first),
-                ),
-                if (_scope == ExceptionScope.onward)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Applies from this date until you change it again.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
               ],
             ],
           ),

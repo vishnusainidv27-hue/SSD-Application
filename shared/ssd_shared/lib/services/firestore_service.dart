@@ -337,7 +337,7 @@ class FirestoreService {
     });
   }
 
-  /// Sends several requests at once (one per day of a multi-day skip) under a
+  /// Sends several requests at once (one per day of a multi-day request) under a
   /// shared `groupId`, all in one write, so they arrive together or not at
   /// all. A single request is sent without a group.
   Future<void> submitRequests(List<DeliveryExceptionModel> requests) {
@@ -434,9 +434,7 @@ class FirestoreService {
       'approvedBy': adminUid,
       'note': note,
     });
-    final what = request.type == ExceptionType.skip
-        ? 'your request to skip delivery on ${_ymd(request.date)}'
-        : 'your quantity-change request for ${_ymd(request.date)}';
+    final what = _requestSummary([request]);
     _addNotification(
       batch: batch,
       targetUserRef: request.customerId,
@@ -448,7 +446,28 @@ class FirestoreService {
     return batch.commit();
   }
 
-  /// Admin answers a group of requests (a multi-day skip) at once: every
+  /// "your request to skip delivery on 2027-01-05", for the notification that
+  /// answers it. Covers one day, a range, and "until changed".
+  static String _requestSummary(List<DeliveryExceptionModel> requests) {
+    final first = requests.first;
+    final dates = [for (final r in requests) r.date]..sort();
+    final from = _ymd(dates.first);
+    if (first.isResume) return 'your request to start milk again from $from';
+    final skip = first.type == ExceptionType.skip;
+    final String when;
+    if (dates.length > 1) {
+      when = 'from $from to ${_ymd(dates.last)} (${dates.length} days)';
+    } else if (first.appliesFrom == ExceptionScope.onward) {
+      when = 'from $from until you change it';
+    } else {
+      when = '${skip ? 'on' : 'for'} $from';
+    }
+    return skip
+        ? 'your request to skip delivery $when'
+        : 'your quantity-change request $when';
+  }
+
+  /// Admin answers a group of requests (several days in a row) at once: every
   /// request gets the same decision, and the customer gets one notification
   /// for the whole group instead of one per day.
   Future<void> respondToRequests({
@@ -475,9 +494,7 @@ class FirestoreService {
         'note': note,
       });
     }
-    final dates = [for (final r in requests) r.date]..sort();
-    final what = 'your request to skip delivery from ${_ymd(dates.first)} '
-        'to ${_ymd(dates.last)} (${dates.length} days)';
+    final what = _requestSummary(requests);
     _addNotification(
       batch: batch,
       targetUserRef: requests.first.customerId,

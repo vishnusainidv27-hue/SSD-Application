@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:ssd_shared/ssd_shared.dart';
 
 import 'customer_day_screen.dart';
@@ -25,8 +24,6 @@ class DeliveryExceptionScreen extends StatefulWidget {
   State<DeliveryExceptionScreen> createState() =>
       _DeliveryExceptionScreenState();
 }
-
-final DateFormat _dateFormat = DateFormat('EEE, dd-MMM-yyyy');
 
 String _milkLabel(MilkType t) => t == MilkType.cow ? 'Cow' : 'Buffalo';
 
@@ -143,12 +140,17 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Could not remove it.')));
+      return;
     }
+    // Today's entry may already be made with this change in it. Best effort:
+    // the removal itself is saved.
+    try {
+      await DeliveryPlanningService(
+        firestoreService: widget.firestoreService,
+        pricingService: PricingService(),
+      ).refreshCustomer(widget.customer.id);
+    } catch (_) {}
   }
-
-  String _describe(DeliveryExceptionModel e) => e.type == ExceptionType.skip
-      ? 'No delivery'
-      : '${_milkLabel(e.milkType!)}: ${_qtyLabel(e.requestedQty ?? 0)}';
 
   /// A customer request (Phase 5) can land in this same list before Admin has
   /// acted on it — label it clearly so it's never mistaken for something
@@ -217,7 +219,14 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
           _all = snapshot.data ?? const [];
           final upcoming = [
             for (final e in _all)
-              if (!e.date.isBefore(_today)) e,
+              // An open-ended change that began earlier is still running,
+              // unless a newer one replaced it.
+              if (!e.date.isBefore(_today) ||
+                  (e.appliesFrom == ExceptionScope.onward &&
+                      e.status == ExceptionStatus.approved &&
+                      !e.isResume &&
+                      !isReplacedBy(e, _all, _today)))
+                e,
           ];
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
@@ -324,9 +333,9 @@ class _DeliveryExceptionScreenState extends State<DeliveryExceptionScreen> {
                           ? theme.colorScheme.error
                           : theme.colorScheme.tertiary,
                     ),
-                    title: Text(_dateFormat.format(e.date)),
+                    title: Text(requestDates([e])),
                     subtitle:
-                        Text('${_describe(e)}${_statusSuffix(e) ?? ''}'),
+                        Text('${describeRequest(e)}${_statusSuffix(e) ?? ''}'),
                     trailing: IconButton(
                       tooltip: 'Remove',
                       icon: const Icon(Icons.delete_outline),
