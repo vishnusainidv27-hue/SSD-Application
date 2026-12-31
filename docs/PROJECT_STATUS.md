@@ -1167,8 +1167,8 @@ every day's milk. They also said **do not delete anything**.
   above. Signed bundle built, release draft opened, not submitted yet. Until
   every driver and Admin phone runs +8, do not approve a skip "Until I change
   it": older builds count it as one day.
-- Git: nothing of this is pushed. This PC's GitHub login has no write access to
-  the repository (403).
+- Git: pushed to feature, develop and main. A 403 on push means the wrong GitHub
+  account is active in `gh`; the repository owner's account must be active.
 
 ## BUILT, tested on the phone with test data, released as 1.0.0+8 — Admin request history (31 Dec 2026)
 
